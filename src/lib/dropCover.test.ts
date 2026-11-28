@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import sharp from "sharp";
-import { shrinkAndPad, pickCoverArtworkUrls } from "./dropCover";
+import { shrinkAndPad, pickCoverArtworkUrls, COVER_MATTE } from "./dropCover";
 
 async function makeSolidImage(width: number, height: number): Promise<Buffer> {
   return sharp({ create: { width, height, channels: 3, background: "#336699" } }).jpeg().toBuffer();
@@ -39,6 +39,28 @@ describe("shrinkAndPad", () => {
     const meta = await sharp(out).metadata();
     expect(meta.width).toBe(1200);
     expect(meta.height).toBe(630);
+  });
+
+  it("pads with pure white, matching Drops 1–3 (locked 2026-11-28)", async () => {
+    // Drop 4's download came out cream (#f8f3e7) because the matte used
+    // to track the site's tile CSS. Covers are locked to white now so new
+    // drops always match the older ones, whatever the site does.
+    expect(COVER_MATTE).toBe("#ffffff");
+    const out = await shrinkAndPad(await makeSolidImage(200, 200), 0.8);
+    const { data } = await sharp(out).extract({ left: 2, top: 2, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+    expect([data[0], data[1], data[2]]).toEqual([255, 255, 255]);
+  });
+
+  it("rounds the artwork's corners (2026-11-28)", async () => {
+    // 200px source at scale 0.8 → 160px art starting at (20,20), radius 8px.
+    const out = await shrinkAndPad(await makeSolidImage(200, 200), 0.8);
+    const px = async (x: number, y: number) => {
+      const { data } = await sharp(out).extract({ left: x, top: y, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+      return [data[0], data[1], data[2]];
+    };
+    expect(await px(20, 20)).toEqual([255, 255, 255]); // corner cut away → matte
+    expect(await px(100, 20)).not.toEqual([255, 255, 255]); // top edge midpoint → art
+    expect(await px(100, 100)).not.toEqual([255, 255, 255]); // center → art
   });
 });
 
