@@ -33,16 +33,44 @@ const HALF = Math.floor((SIZE - GAP) / 2);
 const BG = "#2b2b2b"; // approximates the site's dark tile background
 
 /**
+ * The matte color around each quadrant's artwork on the downloaded /
+ * Spotify cover. Pure white, LOCKED — 2026-11-28, founder's own call:
+ * "it's a download, so it should be the same no matter what, and the
+ * newer ones should match the older ones." Drops 1–3 shipped with a
+ * white matte; Drop 4 came out cream because this used to be kept in
+ * sync by hand with the site's .drop-tile-quad-slot CSS (recolored to
+ * #f8f3e7 on 2026-11-03). Deliberately NOT tied to globals.css or the
+ * site theme anymore — change the site tiles freely, covers stay white.
+ */
+export const COVER_MATTE = "#ffffff";
+
+/**
+ * Corner radius for each song's artwork on the cover, as a fraction of
+ * the artwork's shorter side — 2026-11-28, founder's own ask: "just
+ * round the corners of the artwork of songs." Relative, not fixed px,
+ * because source images arrive at wildly different sizes (300px to
+ * 3000px) and only get scaled down to their quadrant afterward.
+ */
+export const ARTWORK_CORNER_RADIUS = 0.05;
+
+/** Masks an image to a rounded rectangle (transparent corners, PNG out). */
+async function roundCorners(img: Buffer, w: number, h: number): Promise<Buffer> {
+  const r = Math.max(1, Math.round(Math.min(w, h) * ARTWORK_CORNER_RADIUS));
+  const mask = Buffer.from(
+    `<svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="${r}" ry="${r}" fill="#fff"/></svg>`
+  );
+  return sharp(img).ensureAlpha().composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
+}
+
+/**
  * Shrinks an image toward its center by `scale` (< 1) and pads the
- * freed-up edges with the site's own matte color, so the visible
- * artwork ends up occupying exactly `scale` of the frame — the
- * server-side equivalent of DropTile.tsx's CSS padding on
- * .drop-tile-quad-slot. sharp's extract() can only crop (zoom in);
- * achieving the opposite (zoom out, reveal more border) means resizing
- * the image down and compositing it onto a full-size canvas painted to
- * match (globals.css's .drop-tile-quad-slot / .drop-tile-quad-empty —
- * #f8f3e7 cream as of 2026-11-03, was white, then #f8f8f8 grey; keep
- * this in sync with that CSS by hand).
+ * freed-up edges with COVER_MATTE, so the visible artwork ends up
+ * occupying exactly `scale` of the frame — the server-side equivalent
+ * of DropTile.tsx's CSS padding on .drop-tile-quad-slot. sharp's
+ * extract() can only crop (zoom in); achieving the opposite (zoom out,
+ * reveal more border) means resizing the image down and compositing it
+ * onto a full-size canvas painted COVER_MATTE (fixed white — see its
+ * own comment; intentionally no longer synced to the site's CSS).
  *
  * Exported standalone (and returning a fully materialized buffer,
  * rather than a lazy sharp() pipeline) so it's unit-testable without a
@@ -62,9 +90,10 @@ export async function shrinkAndPad(bytes: Buffer, scale: number): Promise<Buffer
 
   const shrunkW = Math.max(1, Math.round(width * scale));
   const shrunkH = Math.max(1, Math.round(height * scale));
-  const shrunk = await sharp(bytes).resize(shrunkW, shrunkH, { fit: "fill" }).toBuffer();
+  const resized = await sharp(bytes).resize(shrunkW, shrunkH, { fit: "fill" }).toBuffer();
+  const shrunk = await roundCorners(resized, shrunkW, shrunkH);
 
-  return sharp({ create: { width, height, channels: 3, background: "#f8f3e7" } })
+  return sharp({ create: { width, height, channels: 3, background: COVER_MATTE } })
     .composite([{ input: shrunk, left: Math.round((width - shrunkW) / 2), top: Math.round((height - shrunkH) / 2) }])
     .png()
     .toBuffer();
