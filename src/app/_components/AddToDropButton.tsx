@@ -12,7 +12,21 @@ import { useState } from "react";
  * It uses the same "warn, don't block" duplicate prompt as every other
  * curator add.
  */
-export default function AddToDropButton({ songId }: { songId: number }) {
+export type SpotifyAddTarget = {
+  id: string;
+  title: string;
+  artist: string;
+  artworkUrl: string | null;
+  externalUrl: string | null;
+};
+
+/**
+ * Takes either an existing site song (`songId` → /api/room/picks/from-song)
+ * or a Spotify search result (`spotify` → /api/room/picks/spotify, the
+ * same endpoint Browse's SpotifyResultRow uses for curators). The header
+ * search (2026-12-04, HeaderSearch.tsx) uses both.
+ */
+export default function AddToDropButton(props: { songId: number } | { spotify: SpotifyAddTarget }) {
   const [state, setState] = useState<"idle" | "adding" | "added" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<{ title: string | null; artist: string | null } | null>(null);
@@ -21,11 +35,25 @@ export default function AddToDropButton({ songId }: { songId: number }) {
     setState("adding");
     setError(null);
     try {
-      const res = await fetch("/api/room/picks/from-song", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ songId, force }),
-      });
+      const res =
+        "spotify" in props
+          ? await fetch("/api/room/picks/spotify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                spotifyId: props.spotify.id,
+                title: props.spotify.title,
+                artist: props.spotify.artist,
+                artworkUrl: props.spotify.artworkUrl,
+                externalUrl: props.spotify.externalUrl,
+                force,
+              }),
+            })
+          : await fetch("/api/room/picks/from-song", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ songId: props.songId, force }),
+            });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "Couldn't add that. Try again.");

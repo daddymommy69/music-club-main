@@ -267,6 +267,8 @@ export type SpotifyTrackSearchResult = {
    * search. Null only if Spotify's own response omits it, which
    * shouldn't happen in practice. */
   artistSpotifyId: string | null;
+  /** Album name (2026-12-04, header search's "artist · album" line). */
+  album: string | null;
 };
 
 /** Free-text track search for Browse's search bar (2026-10-07 round —
@@ -292,7 +294,7 @@ export async function searchSpotifyTracks(
           id: string;
           name: string;
           artists?: { name: string; id?: string }[];
-          album?: { images?: { url: string }[] };
+          album?: { name?: string; images?: { url: string }[] };
           external_urls?: { spotify?: string };
         }[];
       };
@@ -305,6 +307,7 @@ export async function searchSpotifyTracks(
       artworkUrl: t.album?.images?.[0]?.url ?? null,
       externalUrl: t.external_urls?.spotify ?? null,
       artistSpotifyId: t.artists?.[0]?.id ?? null,
+      album: t.album?.name ?? null,
     }));
   } catch {
     return [];

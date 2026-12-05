@@ -88,6 +88,7 @@ export default function BrowseSearch({
   isLoggedIn,
   isCurator,
   dropOpen,
+  initialQuery,
 }: {
   isLoggedIn: boolean;
   /** 2026-10-23 "curator tools revamp" bug fix (see claude/next-build.md)
@@ -98,9 +99,13 @@ export default function BrowseSearch({
    * Curator tools search box. */
   isCurator: boolean;
   dropOpen: boolean;
+  /** Pre-fill from /browse?q= (2026-12-04 — the header search's "See
+   * all results on Browse" link). The page keys this component on it,
+   * so a new ?q= remounts with the new query. */
+  initialQuery?: string;
 }) {
   const [source, setSource] = useState<SearchSource>("spotify");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [spotifyResults, setSpotifyResults] = useState<SpotifyResult[] | null>(null);
   const [siteResults, setSiteResults] = useState<SiteResult[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -116,9 +121,15 @@ export default function BrowseSearch({
   // rendered HTML). A deliberate one-time exception to the usual
   // "don't setState in an effect" rule — there's no external system to
   // subscribe to here, just a value only the browser has.
+  // Also runs the pre-filled ?q= search once, on the remembered tab.
   useEffect(() => {
+    const stored = readStoredSource();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSource(readStoredSource());
+    setSource(stored);
+    const q = initialQuery?.trim();
+    if (q) runSearch(q, stored);
+    // Mount-only on purpose: initialQuery changes remount this component.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function runSearch(q: string, src: SearchSource) {

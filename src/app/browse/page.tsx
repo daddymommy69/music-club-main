@@ -24,7 +24,15 @@ export const dynamic = "force-dynamic";
  * thing layered on top — live Spotify search, with a "submit as my
  * pick" action that only shows up when a drop is currently open.
  */
-export default async function BrowsePage() {
+export default async function BrowsePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  // ?q= pre-fills the search box (2026-12-04 — the header search's
+  // "See all results on Browse" link).
+  const rawQ = (await searchParams).q;
+  const initialQuery = (Array.isArray(rawQ) ? rawQ[0] : rawQ)?.trim().slice(0, 100) ?? "";
   const club = await getDefaultClub();
   const [openDrop, viewer, directory] = await Promise.all([
     getOpenDrop(club),
@@ -44,7 +52,13 @@ export default async function BrowsePage() {
           Spotify{openDrop && viewer?.isCurator ? " and add it to this cycle\u2019s drop." : "."}
         </p>
 
-        <BrowseSearch isLoggedIn={!!viewer} isCurator={!!viewer?.isCurator} dropOpen={!!openDrop} />
+        <BrowseSearch
+          key={initialQuery}
+          isLoggedIn={!!viewer}
+          isCurator={!!viewer?.isCurator}
+          dropOpen={!!openDrop}
+          initialQuery={initialQuery}
+        />
 
         <div className="label" style={{ margin: "32px 0 12px" }}>
           Artists
