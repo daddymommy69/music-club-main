@@ -70,10 +70,10 @@ function SiteSongRow({ song, canAdd }: { song: SearchSong; canAdd: boolean }) {
         fallbackClassName="track-row-art track-row-art-empty"
       />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <Link href={song.href} className="track-title">
+        <Link href={song.href} className="track-title" style={{ display: "block", width: "fit-content", maxWidth: "100%" }}>
           {song.title}
         </Link>
-        <Link href={artistHref(song.artist)} className="track-artist">
+        <Link href={artistHref(song.artist)} className="track-artist" style={{ display: "block", width: "fit-content", maxWidth: "100%" }}>
           {song.artist}
         </Link>
         <div className="mut" style={{ fontSize: 10, marginTop: 2 }}>
@@ -101,7 +101,7 @@ function SpotifyRow({ track, canAdd }: { track: SearchSpotifyTrack; canAdd: bool
       />
       <div style={{ flex: 1, minWidth: 0 }}>
         <div className="track-title">{track.title}</div>
-        <Link href={artistHrefForSpotifyResult(track.artist, track.artistSpotifyId)} className="track-artist">
+        <Link href={artistHrefForSpotifyResult(track.artist, track.artistSpotifyId)} className="track-artist" style={{ display: "block", width: "fit-content", maxWidth: "100%" }}>
           {track.artist}
         </Link>
         {track.album && (
