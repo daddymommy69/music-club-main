@@ -7,6 +7,7 @@ import AddToDropButton from "./AddToDropButton";
 import FallbackImg from "./FallbackImg";
 import RoleName from "./RoleName";
 import { isSearchableQuery } from "@/lib/siteSearchMatch";
+import { OPEN_SEARCH_EVENT } from "@/lib/searchEvents";
 import type { SearchArtist, SearchDrop, SearchPerson, SearchSong, SearchSpotifyTrack } from "@/lib/siteSearch";
 
 /**
@@ -213,8 +214,17 @@ export default function HeaderSearch({ initialQuery = "" }: { initialQuery?: str
       e.preventDefault();
       focusSearchRef.current();
     }
+    // Other parts of the page can open search too (the curator page's
+    // "Add songs from the search bar up top" line) by firing this event.
+    function onOpenRequest() {
+      focusSearchRef.current();
+    }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener(OPEN_SEARCH_EVENT, onOpenRequest);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener(OPEN_SEARCH_EVENT, onOpenRequest);
+    };
   }, []);
 
   // Close the desktop dropdown on an outside click.
