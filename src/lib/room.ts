@@ -17,6 +17,7 @@ export type RoomPick = {
   artist: string;
   artworkUrl: string | null;
   sourceUrl: string | null;
+  spotifyUri: string | null;
   curatorId: number;
   createdAt: Date;
 };
@@ -106,6 +107,7 @@ export async function getRoomData(club: Club, drop: Drop): Promise<RoomData> {
       artist: s.artist,
       artworkUrl: s.artworkUrl,
       sourceUrl: s.sourceUrl,
+      spotifyUri: s.spotifyUri,
       curatorId: s.curatorId,
       createdAt: s.createdAt,
     };

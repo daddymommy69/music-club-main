@@ -53,6 +53,7 @@ async function getCuratorToolsProps(
           artist: p.artist,
           artworkUrl: p.artworkUrl,
           sourceUrl: p.sourceUrl,
+          spotifyUri: p.spotifyUri,
           curatorCredit: p.curatorName,
         }))
     : [];

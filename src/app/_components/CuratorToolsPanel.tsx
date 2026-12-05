@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { siteCopy, splitParagraphs } from "@/lib/copy";
 import { combineDropNotes, spotifyBlurbBudget } from "@/lib/spotifyDescription";
-import FallbackImg from "./FallbackImg";
+import PlayableArt from "./PlayableArt";
+import { PlayQueue } from "./NowPlayingProvider";
 import ShipDropCard from "./ShipDropCard";
 import Top10Card, { type Top10CardProps } from "./Top10Card";
 import RoleName from "./RoleName";
@@ -60,6 +61,7 @@ type Pick = {
   artist: string;
   artworkUrl: string | null;
   sourceUrl: string | null;
+  spotifyUri: string | null;
   curatorCredit: string;
 };
 
@@ -1460,7 +1462,15 @@ function SongsSection({
           </div>
         )
       ) : (
-        <div>
+        <PlayQueue
+          songs={visible.map((p) => ({
+            spotifyUri: p.spotifyUri,
+            artworkUrl: p.artworkUrl,
+            title: p.title,
+            artist: p.artist,
+            songId: p.id,
+          }))}
+        >
           {visible.map((p) => (
             <PickRow
               key={p.id}
@@ -1474,7 +1484,7 @@ function SongsSection({
               onDraftChange={(d) => setDrafts((all) => ({ ...all, [p.id]: d }))}
             />
           ))}
-        </div>
+        </PlayQueue>
       )}
 
       {(pending || toastError) && (
@@ -1525,15 +1535,13 @@ function PickRow({
   return (
     <div className="ct-song-row">
       <div className="ct-song-main">
-        {pick.artworkUrl ? (
-          <FallbackImg
-            src={pick.artworkUrl}
-            className="track-row-art"
-            fallbackClassName="track-row-art track-row-art-empty"
-          />
-        ) : (
-          <div className="track-row-art track-row-art-empty" aria-hidden="true" />
-        )}
+        <PlayableArt
+          spotifyUri={pick.spotifyUri}
+          artworkUrl={pick.artworkUrl}
+          title={pick.title}
+          artist={pick.artist}
+          songId={pick.id}
+        />
         <div className="ct-song-text">
           <div className="ct-song-title">{pick.title}</div>
           <div className="ct-song-sub">
@@ -1605,6 +1613,14 @@ function PickRow({
  * "below the picks under a small Submissions label, each with Add").
  * Same 2-line rows; Add keeps the exact button it had (his ask: "i
  * want the add button to stay how it is now"). */
+/** A submission only stores the link someone sent. When it's a
+ * Spotify track link, turn it into the spotify:track:<id> form
+ * PlayableArt plays; anything else (Apple, YouTube…) stays unplayable. */
+function spotifyUriFromLink(link: string): string | null {
+  const m = link.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?track\/([A-Za-z0-9]+)/);
+  return m ? `spotify:track:${m[1]}` : null;
+}
+
 function SubmissionsSection({
   pile,
   hasOpenDrop,
@@ -1691,15 +1707,13 @@ function PileRow({
   return (
     <div className="ct-song-row">
       <div className="ct-song-main">
-        {item.artworkUrl ? (
-          <FallbackImg
-            src={item.artworkUrl}
-            className="track-row-art"
-            fallbackClassName="track-row-art track-row-art-empty"
-          />
-        ) : (
-          <div className="track-row-art track-row-art-empty" aria-hidden="true" />
-        )}
+        <PlayableArt
+          spotifyUri={spotifyUriFromLink(item.link)}
+          artworkUrl={item.artworkUrl}
+          title={item.title ?? item.link}
+          artist={item.artist ?? ""}
+          songId={null}
+        />
         <div className="ct-song-text">
           <div className="ct-song-title">{item.title && item.artist ? item.title : item.link}</div>
           <div className="ct-song-sub">{sub}</div>
