@@ -1,5 +1,9 @@
 "use client";
 
+// NOT RENDERED since 2026-12-05: Browse's search box was replaced by the
+// header search + BrowseResults. Kept (not deleted) because it holds the
+// hidden Listener Pick submit flow (see src/lib/features.ts).
+
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { artistHref, artistHrefForSpotifyResult } from "@/lib/artistLink";

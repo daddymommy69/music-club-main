@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function AdminToolsPage() {
   const member = await getSessionMember();
-  if (!member || !member.isCurator) redirect("/curators");
+  if (!member || !member.isCurator) redirect("/account");
   if (!member.isAdmin) redirect("/account");
 
   const club = await getDefaultClub();

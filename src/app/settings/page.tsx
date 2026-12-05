@@ -21,7 +21,7 @@ export default async function SettingsPage({
   searchParams: Promise<{ spotify?: string }>;
 }) {
   const curator = await getSessionMember();
-  if (!curator || !curator.isCurator) redirect("/curators");
+  if (!curator || !curator.isCurator) redirect("/account");
 
   const club = await getDefaultClub();
   // Defensive fallback only — the DB column is constrained to the same

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { drops, songs, type Club, type Drop } from "@/db/schema";
 import { getLikeCounts } from "./songLikes";
+import { getSongRatingSummaries, type SongRatingSummary } from "./songRatings";
 import { getAllUsersDirectory } from "./userProfile";
 import { getSpotifyAccessToken, searchSpotifyTracks } from "./spotify";
 import { sameSongByTitleArtist } from "./songMatch";
@@ -37,8 +38,10 @@ export type SearchSong = {
   title: string;
   artist: string;
   artworkUrl: string | null;
+  spotifyUri: string | null;
   dropNum: number;
   likeCount: number;
+  rating: SongRatingSummary;
   href: string;
   /** Already in the open drop (only computed when canAdd). */
   inDrop: boolean;
@@ -76,6 +79,7 @@ export type SearchSpotifyTrack = {
   album: string | null;
   artworkUrl: string | null;
   externalUrl: string | null;
+  artistSpotifyId: string | null;
   inDrop: boolean;
 };
 
@@ -101,7 +105,25 @@ function isInDrop(keys: { title: string; artist: string }[], title: string, arti
   return keys.some((k) => sameSongByTitleArtist(k.title, k.artist, title, artist));
 }
 
-export async function searchSite(club: Club, q: string, openDrop: Drop | null, canAdd: boolean): Promise<SiteSearchResults> {
+export type SiteGroupCaps = { songs: number; artists: number; people: number; drops: number };
+
+/** Browse's full results page (2026-12-05) shows 5 per group; the
+ * header dropdown keeps the smaller GROUP_CAPS. */
+export const BROWSE_RESULT_CAPS: SiteGroupCaps & { spotify: number } = {
+  songs: 5,
+  artists: 5,
+  people: 5,
+  drops: 5,
+  spotify: 5,
+};
+
+export async function searchSite(
+  club: Club,
+  q: string,
+  openDrop: Drop | null,
+  canAdd: boolean,
+  caps: SiteGroupCaps = GROUP_CAPS
+): Promise<SiteSearchResults> {
   const db = getDb();
   const like = `%${escapeLike(q.trim().toLowerCase())}%`;
 
@@ -112,6 +134,7 @@ export async function searchSite(club: Club, q: string, openDrop: Drop | null, c
         title: songs.title,
         artist: songs.artist,
         artworkUrl: songs.artworkUrl,
+        spotifyUri: songs.spotifyUri,
         dropId: songs.dropId,
         dropNum: drops.num,
       })
@@ -134,26 +157,32 @@ export async function searchSite(club: Club, q: string, openDrop: Drop | null, c
     canAdd ? getOpenDropSongKeys(openDrop) : Promise.resolve([]),
   ]);
 
-  const rows: MatchedSongRow[] = matchedRows.map((r) => ({ ...r, dropId: r.dropId as number }));
+  const rows: (MatchedSongRow & { spotifyUri: string | null })[] = matchedRows.map((r) => ({
+    ...r,
+    dropId: r.dropId as number,
+  }));
 
   // Songs: title matches before artist-only matches, newest drop first
   // within each (the query is already ordered by drop).
   const songRows = [...rows]
     .sort((a, b) => Number(!includesQuery(a.title, q)) - Number(!includesQuery(b.title, q)))
-    .slice(0, GROUP_CAPS.songs);
-  const likeCounts = await getLikeCounts(songRows.map((s) => s.songId));
+    .slice(0, caps.songs);
+  const songIds = songRows.map((s) => s.songId);
+  const [likeCounts, ratings] = await Promise.all([getLikeCounts(songIds), getSongRatingSummaries(songIds)]);
   const songsOut: SearchSong[] = songRows.map((s) => ({
     songId: s.songId,
     title: s.title,
     artist: s.artist,
     artworkUrl: s.artworkUrl,
+    spotifyUri: s.spotifyUri,
     dropNum: s.dropNum,
     likeCount: likeCounts.get(s.songId) ?? 0,
+    rating: ratings.get(s.songId) ?? { average: null, count: 0 },
     href: `/drop/${s.dropNum}`,
     inDrop: canAdd && isInDrop(openDropKeys, s.title, s.artist),
   }));
 
-  const artists: SearchArtist[] = groupArtists(rows, q).map((a) => ({
+  const artists: SearchArtist[] = groupArtists(rows, q, caps.artists).map((a) => ({
     name: a.displayName,
     songCount: a.songCount,
     dropCount: a.dropCount,
@@ -161,7 +190,7 @@ export async function searchSite(club: Club, q: string, openDrop: Drop | null, c
     href: artistHref(a.displayName),
   }));
 
-  const people: SearchPerson[] = pickPeople(directory, q).map((p) => ({
+  const people: SearchPerson[] = pickPeople(directory, q, caps.people).map((p) => ({
     name: p.name,
     slug: p.slug,
     isCurator: p.isCurator,
@@ -169,7 +198,7 @@ export async function searchSite(club: Club, q: string, openDrop: Drop | null, c
     href: userHref(p.slug),
   }));
 
-  const dropMatches = pickDrops(publishedDrops, rows, q);
+  const dropMatches = pickDrops(publishedDrops, rows, q, caps.drops);
   const coverRows = dropMatches.length
     ? await db
         .select({ dropId: songs.dropId, artworkUrl: songs.artworkUrl })
@@ -208,12 +237,13 @@ export async function searchSpotifyGroup(
   club: Club,
   q: string,
   openDrop: Drop | null,
-  canAdd: boolean
+  canAdd: boolean,
+  limit: number = GROUP_CAPS.spotify
 ): Promise<SearchSpotifyTrack[] | null> {
   const token = await getSpotifyAccessToken(club).catch(() => null);
   if (!token) return null;
   const [tracks, openDropKeys] = await Promise.all([
-    searchSpotifyTracks(token, q, GROUP_CAPS.spotify),
+    searchSpotifyTracks(token, q, limit),
     canAdd ? getOpenDropSongKeys(openDrop) : Promise.resolve([]),
   ]);
   return tracks.map((t) => ({
@@ -223,6 +253,7 @@ export async function searchSpotifyGroup(
     album: t.album ?? null,
     artworkUrl: t.artworkUrl,
     externalUrl: t.externalUrl,
+    artistSpotifyId: t.artistSpotifyId,
     inDrop: canAdd && isInDrop(openDropKeys, t.title, t.artist),
   }));
 }

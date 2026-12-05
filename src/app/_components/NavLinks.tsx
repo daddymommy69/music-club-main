@@ -32,9 +32,8 @@ export default function NavLinks({ items }: { items: NavItem[] }) {
       style={{
         display: "flex",
         gap: 6,
+        flexWrap: "wrap",
         marginTop: 18,
-        borderBottom: "1px solid var(--ln)",
-        paddingBottom: 14,
       }}
     >
       {items.map((item) => {
