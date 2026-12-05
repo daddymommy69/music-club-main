@@ -512,15 +512,77 @@ input {
   flex-shrink: 0;
 }
 
+/* Small secondary button (2026-12-05 — founder's own ask: no more
+   underlined text buttons anywhere; every small action matches the
+   curator "Add" button's feel: square-ish corners, gray outline,
+   normal text color). Still named .link-btn so every existing use
+   site-wide (Edit, Cancel, Never mind, Log out, Resend code…) picks
+   it up without touching each one. Works on <button>, <a> and <Link>. */
 .link-btn {
-  background: none;
-  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--ln);
+  border-radius: 5px;
+  background: transparent;
   color: var(--fg);
-  font-size: 11.5px;
-  text-decoration: underline;
+  font-size: 11px;
+  line-height: 1.2;
+  text-decoration: none;
   cursor: pointer;
-  padding: 0;
   font-family: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.link-btn:hover {
+  border-color: var(--mut);
+}
+
+.link-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Icon-only button (curator song rows: thoughts bubble, trash). */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mut);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.icon-btn:hover {
+  color: var(--fg);
+}
+
+.icon-btn.on {
+  color: var(--accent);
+}
+
+.icon-btn.open {
+  background: var(--acc-soft);
+  color: var(--accent);
+}
+
+.icon-btn-sm {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
 }
 
 .signup-success {
@@ -3151,4 +3213,290 @@ input {
   .track-row .track-credit {
     white-space: normal;
   }
+}
+
+/* ---------- curator page, one scroll (2026-12-05) ---------- */
+
+.ct-tips {
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  background: var(--fill);
+}
+
+.ct-tips-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.ct-tips-head .label {
+  margin: 0;
+}
+
+.ct-tips-close {
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  font-size: 17px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.ct-tips-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.ct-tips-steps li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  flex: 1 1 140px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.ct-tips-steps li span {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.ct-drop-title {
+  font-size: 19px;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ct-ship-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ln);
+}
+
+.ct-ship-line > div {
+  flex: 1;
+}
+
+.ct-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--ln);
+}
+
+.ct-search-hint {
+  display: block;
+  margin: 10px 0 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ct-search-hint:hover {
+  color: var(--accent);
+}
+
+.ct-song-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ln);
+}
+
+.ct-song-row:last-child {
+  border-bottom: 0;
+}
+
+.ct-song-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ct-song-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.ct-song-title,
+.ct-song-sub {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ct-song-title {
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.ct-song-sub {
+  font-size: 11px;
+  color: var(--mut);
+}
+
+/* Lines up with the song text: 40px art + 10px gap. */
+.ct-song-thoughts {
+  margin: 10px 0 2px 50px;
+}
+
+.thought-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--ln);
+}
+
+.thought-text {
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.thought-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 10.5px;
+}
+
+.thought-compose {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.thought-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 0 6px;
+  border: 0;
+  border-bottom: 1px solid var(--ln);
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.55;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+}
+
+.thought-input:focus {
+  border-bottom-color: var(--accent);
+}
+
+.thought-input::placeholder {
+  color: var(--mut);
+}
+
+.undo-toast {
+  position: fixed;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: max-content;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
+  padding: 10px 14px;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+}
+
+.undo-toast-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.undo-toast-btn {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.more-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.more-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.more-row.active {
+  border-color: var(--accent-yellow);
+}
+
+.more-row-title {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.more-row-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--mut);
+}
+
+.more-row-chev {
+  color: var(--mut);
+  flex-shrink: 0;
 }

@@ -167,9 +167,8 @@ export default function ShipDropCard({ dropNum, pickCount, onChanged }: ShipDrop
   return (
     <form onSubmit={ship} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <p className="mut" style={{ fontSize: 11.5, marginBottom: 2 }}>
-        {pickCount} pick{pickCount === 1 ? "" : "s"} so far. Spotify builds itself automatically
-        from the picks. Ship publishes this drop and texts/emails everyone, no separate step
-        after this.
+        Ship publishes all {pickCount} song{pickCount === 1 ? "" : "s"} and emails/texts everyone.
+        Spotify builds itself from the picks.
       </p>
       {linksOpen ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -195,7 +194,7 @@ export default function ShipDropCard({ dropNum, pickCount, onChanged }: ShipDrop
           onClick={() => setLinksOpen(true)}
           style={{ alignSelf: "flex-start" }}
         >
-          + add Spotify/Apple Music links manually
+          + Add Spotify or Apple links
         </button>
       )}
 

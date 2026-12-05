@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { formatRelativeTime } from "@/lib/relativeTime";
 import { siteCopy, splitParagraphs } from "@/lib/copy";
 import { combineDropNotes, spotifyBlurbBudget } from "@/lib/spotifyDescription";
@@ -10,13 +10,18 @@ import FallbackImg from "./FallbackImg";
 import ShipDropCard from "./ShipDropCard";
 import Top10Card, { type Top10CardProps } from "./Top10Card";
 import RoleName from "./RoleName";
-import { ExternalArrowIcon, NavArrowIcon } from "./icons/ArrowIcons";
+import { ExternalArrowIcon } from "./icons/ArrowIcons";
+import { BubbleIcon, PencilIcon, TrashIcon } from "./icons/CuratorIcons";
+import { openHeaderSearch } from "@/lib/searchEvents";
 import DownloadIcon from "./icons/DownloadIcon";
 import { dropCoverPath } from "@/lib/dropCoverPath";
 
 /**
  * The curator workspace (formerly the standalone /room + /overview
- * pages). Rendered as its own "Curator tools" tab on /account
+ * pages). 2026-12-05: now Drop / More / Settings with the drop on one
+ * scroll and no Spotify search box of its own (songs are added from the
+ * header search) — see CuratorToolsPanel below. The history that
+ * follows describes earlier layouts. Rendered as its own "Curator tools" tab on /account
  * (2026-10-08, this round — see claude/next-build.md), shown only to
  * approved curators. Every control here posts to the same API routes
  * it always has.
@@ -174,7 +179,6 @@ export type CuratorToolsPanelProps = {
   publishedDrops: PublishedDropSummary[];
 };
 
-type DuplicateInfo = { title: string | null; artist: string | null };
 
 /**
  * 2026-10-13 bug fix (see claude/next-build.md "site clarity" round —
@@ -204,22 +208,20 @@ function joinedLabel(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-type CtTab = "overview" | "pick" | "thoughts" | "more";
+type CtTab = "drop" | "more";
 
 /**
- * Four sub-tabs (2026-10-23 "curator tools revamp" — founder's own
- * ask, after reporting the single scrolling page felt "jumbled" and
- * hard for a brand-new guest curator to orient in): Overview (drop
- * status, Start/Manage), Pick songs (search-add + the submission pile,
- * merged into one "Add songs" card, plus the flat picks list), Thoughts
- * (the drop write-up and every pick's own commentary, all in one
- * place — moved out of being meshed under each pick, per his own
- * "Variant B" pick after seeing both side by side), and More (the
- * stuff checked rarely: Curators, Top 10, Drop covers, the
- * missing-playlist builder). Plain client-side tab state, same pattern
- * AccountBoard already used for its own account/curator switch before
- * this became its own page — reusing .acc-tabs/.acc-tab's styling
- * rather than inventing a second tab look.
+ * Two tabs plus Settings (2026-12-05 "one scroll" redesign — founder's
+ * own ask: "less clicking," "reduce clutter," "the meat of my product
+ * to be more visible"). Everything used every drop lives on one scroll
+ * under Drop, top to bottom: a closable 3-step tip strip, the drop card
+ * (status line + rename + ship date + Ship/Cancel), the songs (each
+ * pick's thoughts open under it from a bubble), submissions, and the
+ * drop write-up. The rarely used stuff (Curators, Top 10, Drop options,
+ * missing playlists) stays on More, per his "some stuff is fine with a
+ * tab." Replaces the 2026-10-23 four-tab layout (Overview / Pick songs
+ * / Thoughts / More). Songs are added from the header search now; this
+ * page no longer has its own Spotify search box.
  */
 export default function CuratorToolsPanel({
   dropNum,
@@ -240,94 +242,51 @@ export default function CuratorToolsPanel({
   publishedDrops,
 }: CuratorToolsPanelProps) {
   const router = useRouter();
-  const [tab, setTab] = useState<CtTab>("overview");
+  const [tab, setTab] = useState<CtTab>("drop");
 
   function refresh() {
     router.refresh();
   }
 
+  const time = timeLabel(isManual, daysUntilNext);
+  const statusLine = [
+    daysUntilNext !== null && daysUntilNext > 0 ? `${time} left` : time,
+    `${picks.length} pick${picks.length === 1 ? "" : "s"}`,
+    `${pile.length} submission${pile.length === 1 ? "" : "s"}`,
+    `${subscriberCount} subscriber${subscriberCount === 1 ? "" : "s"}`,
+  ].join(" · ");
+
   return (
     <div className="gz-up">
       <div className="acc-tabs">
-        <button
-          type="button"
-          className={`acc-tab${tab === "overview" ? " active" : ""}`}
-          onClick={() => setTab("overview")}
-        >
-          Overview
-        </button>
-        <button type="button" className={`acc-tab${tab === "pick" ? " active" : ""}`} onClick={() => setTab("pick")}>
-          Pick songs
-        </button>
-        <button
-          type="button"
-          className={`acc-tab${tab === "thoughts" ? " active" : ""}`}
-          onClick={() => setTab("thoughts")}
-        >
-          Thoughts
+        <button type="button" className={`acc-tab${tab === "drop" ? " active" : ""}`} onClick={() => setTab("drop")}>
+          Drop
         </button>
         <button type="button" className={`acc-tab${tab === "more" ? " active" : ""}`} onClick={() => setTab("more")}>
           More
         </button>
-        {/* Only way to reach /settings anywhere in the app (2026-10-09
-            round 2 — the founder's own report: there was no link to it
-            at all). Lived off on its own above this row before; moved
-            into the row itself (2026-10-27 — founder's own ask: "on the
-            same level as the other curator subtabs") — same .acc-tab
-            look as the four real tabs, even though this one's a real
-            navigation rather than a local tab switch. Same curator
-            gating as /settings itself. */}
+        {/* Only way to reach /settings anywhere in the app — same .acc-tab
+            look as the real tabs even though it navigates (2026-10-27). */}
         <Link href="/settings" className="acc-tab">
           Settings
         </Link>
       </div>
 
-      {tab === "overview" && (
+      {tab === "drop" && (
         <>
-          <div className="stat-row gz-up">
-            <Stat label="Drop" value={String(dropNum)} />
-            <Stat label="Remaining" value={timeLabel(isManual, daysUntilNext)} />
-            <Stat label="Subscribers" value={String(subscriberCount)} />
-            <Stat label="Submissions" value={String(pile.length)} />
-          </div>
+          <HelpStrip />
 
           {!hasOpenDrop && canceledDrop && <CanceledDropBanner canceledDrop={canceledDrop} onChanged={refresh} />}
-
           {!hasOpenDrop && (
             <StartDropCard dropNum={dropNum} nextDropOpensAt={nextDropOpensAt} onChanged={refresh} />
           )}
+          {shipCandidate && <ManageDropCard shipCandidate={shipCandidate} statusLine={statusLine} onChanged={refresh} />}
 
-          {/* Manage drop N moved to the top of the open-drop view (2026-10-16
-              — founder's own ask: "bring the drop manager to the top instead
-              of the bottom," "above the add a pick area"). Rename now lives
-              inside it too — see ManageDropCard's own comment. */}
-          {shipCandidate && <ManageDropCard shipCandidate={shipCandidate} onChanged={refresh} />}
-
-          {/* Moved to the bottom of Overview, and redesigned as a real
-              button + modal (2026-10-27 round — founder's report that the
-              old quiet collapsible note at the top was easy to miss
-              entirely: "the help button doesnt feel right"). See
-              CtHelpButton's own comment below. */}
-          <CtHelpButton />
+          <SongsSection hasOpenDrop={hasOpenDrop} picks={picks} songNotes={songNotes} onChanged={refresh} />
+          <SubmissionsSection pile={pile} hasOpenDrop={hasOpenDrop} onAdded={refresh} />
+          {hasOpenDrop && <DropBlurbCard dropNum={dropNum} dropNotes={dropNotes} onChanged={refresh} />}
+          <ShowTipsButton />
         </>
-      )}
-
-      {tab === "pick" && (
-        <>
-          {/* Search-and-add and the submission pile, merged under one
-              "Add songs" card (2026-10-23 revamp) — always rendered now,
-              never conditional on hasOpenDrop: it just goes inert (search
-              disabled, Quick-add disabled) with its own message instead of
-              disappearing outright, per the founder's explicit "should be
-              open at all times... if a drop's closed, cant add songs or
-              something." */}
-          <AddSongsCard hasOpenDrop={hasOpenDrop} pile={pile} onAdded={refresh} />
-          <PicksCard picks={picks} songNotes={songNotes} onRemoved={refresh} onViewNotes={() => setTab("thoughts")} />
-        </>
-      )}
-
-      {tab === "thoughts" && (
-        <ThoughtsSection dropNum={dropNum} dropNotes={dropNotes} picks={picks} songNotes={songNotes} onChanged={refresh} />
       )}
 
       {tab === "more" && (
@@ -342,75 +301,136 @@ export default function CuratorToolsPanel({
   );
 }
 
+/** True once mounted in the browser, false during the server render —
+ * for anything that reads localStorage or formats a local date, so the
+ * server and first client render agree. */
+const noopSubscribe = () => () => {};
+function useIsClient() {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => true,
+    () => false
+  );
+}
+
+const TIPS_KEY = "mc-curator-tips-closed";
+const TIPS_EVENT = "mc-curator-tips";
+
+function subscribeTips(cb: () => void) {
+  window.addEventListener("storage", cb);
+  window.addEventListener(TIPS_EVENT, cb);
+  return () => {
+    window.removeEventListener("storage", cb);
+    window.removeEventListener(TIPS_EVENT, cb);
+  };
+}
+
+function readTipsClosed() {
+  try {
+    return localStorage.getItem(TIPS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setTipsClosed(closed: boolean) {
+  try {
+    if (closed) localStorage.setItem(TIPS_KEY, "1");
+    else localStorage.removeItem(TIPS_KEY);
+  } catch {
+    // Private mode etc. — the strip just stays as it is.
+  }
+  window.dispatchEvent(new Event(TIPS_EVENT));
+}
+
 /**
- * 2026-10-13 — founder's own ask (see claude/next-build.md's "site
- * clarity" round) — covers the two things that actually aren't obvious
- * from using the tools: the Spotify auto-build's silent dependency on
- * Settings' connection (the founder's own mix-up that round — it does
- * NOT build "no matter what"), and that scheduling exists at all.
- * Deliberately skips the pick-vs-submission mechanic — Submission pile
- * already has its own always-visible line for that, and the founder's
- * own call was that the two are "essentially the same thing" to explain
- * twice.
- *
- * Redesigned 2026-10-27 (founder's report that the old version — a
- * quiet collapsible note pinned at the very top — was easy to miss
- * entirely, and "doesnt feel right" visually) from a plain disclosure
- * into a real button that opens a centered, dimmed modal — his own
- * pick after comparing a small popover against this, closer to the
- * "pops up" he was after. Moved down to the bottom of the Overview tab
- * the same round, after Start/Manage drop — his own call once he saw
- * both positions mocked up. New --accent-yellow token (see globals.css)
- * rather than the site's existing --accent — his own pick, to make this
- * read as its own distinct thing rather than blending into every other
- * teal control on the page.
+ * "How a drop works" (2026-12-05 — founder's pick for brand-new
+ * curators: a short 3-step strip at the top that can be closed). Closing
+ * is remembered on this device; a small "Show tips" button at the bottom
+ * brings it back. "More help" opens the same help text the old bottom
+ * "help" button showed (siteCopy.curatorHelpText — Spotify auto-build,
+ * scheduling, emails).
  */
-function CtHelpButton() {
-  const [open, setOpen] = useState(false);
-  const paragraphs = splitParagraphs(siteCopy.curatorHelpText);
+function HelpStrip() {
+  const isClient = useIsClient();
+  const closed = useSyncExternalStore(subscribeTips, readTipsClosed, () => true);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  if (!isClient) return null;
+
   return (
     <>
-      <div style={{ marginTop: 20, textAlign: "center" }}>
-        <button type="button" className="ct-help-btn" onClick={() => setOpen(true)}>
-          help
-        </button>
-      </div>
-      {open && (
-        <div
-          className="ct-help-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
-          <div className="ct-help-modal gz-up">
-            <p className="mut" style={{ fontSize: 12, lineHeight: 1.6 }}>
-              {paragraphs.map((para, i) => (
-                <span key={i}>
-                  {para}
-                  {i < paragraphs.length - 1 && (
-                    <>
-                      <br />
-                      <br />
-                    </>
-                  )}
-                </span>
-              ))}
-            </p>
-            <button type="button" className="ct-help-modal-close" onClick={() => setOpen(false)}>
-              Got it
+      {closed ? null : (
+        <div className="ct-tips gz-up">
+          <div className="ct-tips-head">
+            <span className="label">How a drop works</span>
+            <button type="button" className="ct-tips-close" aria-label="Close tips" onClick={() => setTipsClosed(true)}>
+              ×
             </button>
           </div>
+          <ol className="ct-tips-steps">
+            <li>
+              <span>1</span>Search up top and tap Add
+            </li>
+            <li>
+              <span>2</span>Tap the bubble on a song to leave a thought
+            </li>
+            <li>
+              <span>3</span>Ship it when it&rsquo;s ready
+            </li>
+          </ol>
+          <button type="button" className="link-btn" style={{ marginTop: 10 }} onClick={() => setHelpOpen(true)}>
+            More help
+          </button>
         </div>
       )}
+      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
     </>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+/** Brings the tip strip back once it's been closed — sits at the very
+ * bottom of the Drop tab, out of the way. */
+function ShowTipsButton() {
+  const isClient = useIsClient();
+  const closed = useSyncExternalStore(subscribeTips, readTipsClosed, () => false);
+  if (!isClient || !closed) return null;
   return (
-    <div className="stat">
-      <div className="stat-value">{value}</div>
-      <div className="stat-label">{label}</div>
+    <div style={{ marginTop: 28, textAlign: "center" }}>
+      <button type="button" className="link-btn" onClick={() => setTipsClosed(false)}>
+        Show tips
+      </button>
+    </div>
+  );
+}
+
+function HelpModal({ onClose }: { onClose: () => void }) {
+  const paragraphs = splitParagraphs(siteCopy.curatorHelpText);
+  return (
+    <div
+      className="ct-help-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="ct-help-modal gz-up" role="dialog" aria-modal="true" aria-label="Curator help">
+        <p className="mut" style={{ fontSize: 12, lineHeight: 1.6 }}>
+          {paragraphs.map((para, i) => (
+            <span key={i}>
+              {para}
+              {i < paragraphs.length - 1 && (
+                <>
+                  <br />
+                  <br />
+                </>
+              )}
+            </span>
+          ))}
+        </p>
+        <button type="button" className="ct-help-modal-close" onClick={onClose}>
+          Got it
+        </button>
+      </div>
     </div>
   );
 }
@@ -642,31 +662,42 @@ function toDatetimeLocalValue(iso: string): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** "Fri Dec 11, 6:00 PM" in the viewer's own time zone. */
+function formatShipDate(iso: string): string {
+  return new Date(iso).toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /**
- * Manage-this-drop (2026-10-08 "drop control" round — see
- * claude/next-build.md). Replaces the old bare "Ship drop N" card:
- * the founder's own call was that Ship should fold into a bigger panel
- * rather than sit beside it ("replace and be apart of... add to it").
- * Rename works anytime while the drop's open (any current curator can
- * do it — there's no single owner), the schedule-ship date is the
- * other half of "pick actual dates and it ships automatically," and
- * Ship/Cancel are a matched pair inside ShipDropCard now — see that
- * file's own comment. CanceledDropBanner (above) is the un-cancel
- * side, shown instead of this once nothing's open.
- *
- * Moved to the top of the open-drop view, and Rename moved back in
- * here (2026-10-16 revamp — founder's own ask: "bring the drop manager
- * to the top instead of the bottom," and rename "should be in the
- * manage drop 2 section honestly" — it had briefly lived in the
- * drop-blurb area instead, which he found hard to find).
+ * The open drop's one card (2026-12-05 one-scroll redesign — founder's
+ * "one compact card: title with pencil to rename, one schedule line,
+ * Ship button," and the four stat boxes folded into one status line).
+ * Rename is the pencil next to the title; the ship date is one line
+ * with Change, which opens the same date field as before; Ship/Cancel
+ * are ShipDropCard, unchanged in behavior.
  */
-function ManageDropCard({ shipCandidate, onChanged }: { shipCandidate: ShipCandidate; onChanged: () => void }) {
+function ManageDropCard({
+  shipCandidate,
+  statusLine,
+  onChanged,
+}: {
+  shipCandidate: ShipCandidate;
+  statusLine: string;
+  onChanged: () => void;
+}) {
   const { dropId, dropNum, title, startedBy, titleUpdatedBy, pickCount, scheduledShipAt } = shipCandidate;
+  const [scheduling, setScheduling] = useState(false);
+  const isClient = useIsClient();
 
   return (
-    <div className="ct-card-emphasis gz-up" style={{ marginTop: 20 }} key={dropId}>
-      <p className="label" style={{ marginBottom: 10 }}>
-        Manage drop {dropNum}
+    <div className="ct-card-emphasis gz-up" style={{ marginTop: 18 }} key={dropId}>
+      <p className="label" style={{ marginBottom: 6 }}>
+        Drop {String(dropNum).padStart(2, "0")} · open
       </p>
 
       <RenameDropField
@@ -677,15 +708,36 @@ function ManageDropCard({ shipCandidate, onChanged }: { shipCandidate: ShipCandi
         onChanged={onChanged}
       />
 
-      {/* Spacing alone now, no divider lines between these three
-          sections (2026-10-27 round — founder wasn't sure he liked the
-          hairlines here: "maybe the small lines... should go as
-          well"). */}
-      <div style={{ marginTop: 18 }}>
-        <ScheduleShipField scheduledShipAt={scheduledShipAt} onChanged={onChanged} />
+      <p className="mut" style={{ fontSize: 11, lineHeight: 1.5, marginTop: 6 }}>
+        {statusLine}
+      </p>
+
+      <div className="ct-ship-line">
+        {scheduling ? (
+          <ScheduleShipField
+            scheduledShipAt={scheduledShipAt}
+            onChanged={onChanged}
+            onClose={() => setScheduling(false)}
+          />
+        ) : (
+          <>
+            <span style={{ fontSize: 11.5, minWidth: 0 }}>
+              {scheduledShipAt ? (
+                <>
+                  Ships <span style={{ color: "var(--accent)" }}>{isClient ? formatShipDate(scheduledShipAt) : "…"}</span>
+                </>
+              ) : (
+                <span className="mut">No ship date. Ship it by hand below.</span>
+              )}
+            </span>
+            <button type="button" className="link-btn" onClick={() => setScheduling(true)}>
+              {scheduledShipAt ? "Change" : "Set date"}
+            </button>
+          </>
+        )}
       </div>
 
-      <div style={{ marginTop: 18 }}>
+      <div style={{ marginTop: 14 }}>
         <ShipDropCard dropNum={dropNum} pickCount={pickCount} onChanged={onChanged} />
       </div>
     </div>
@@ -695,12 +747,9 @@ function ManageDropCard({ shipCandidate, onChanged }: { shipCandidate: ShipCandi
 /** Any current curator can rename an open drop, any time before it
  * ships (founder's own answers: "whoever is a curator during the time
  * of the drop can rename it," "just before the drop, cant change
- * after" — the field living only inside Manage drop N (which only
- * ever renders for the open drop) is what enforces the latter; there's
- * nothing to lock separately). Briefly lived in the drop-blurb area
- * instead (2026-10-16's first pass) — moved back here the same round
- * once the founder found it hard to locate there: "that should be in
- * the manage drop 2 section honestly." */
+ * after" — this only ever renders inside the open drop's card, which is
+ * what enforces the latter). 2026-12-05: the title itself is shown big
+ * with a small pencil next to it instead of a separate Rename button. */
 function RenameDropField({
   dropNum,
   title,
@@ -743,8 +792,8 @@ function RenameDropField({
   }
 
   // "last edited by" line — titleUpdatedBy wins once it's ever been
-  // set (that's the more recent fact); startedBy otherwise. Lightweight
-  // on purpose (founder's own call) — just who, no timestamp.
+  // set (that's the more recent fact); startedBy otherwise. Just who,
+  // no timestamp (founder's own call).
   const historyLine = titleUpdatedBy
     ? `renamed by ${titleUpdatedBy}`
     : startedBy
@@ -753,76 +802,68 @@ function RenameDropField({
 
   if (!editing) {
     return (
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
-        <div>
-          <p className="label" style={{ marginBottom: 2 }}>
-            {title ?? `Drop ${dropNum}`}
-          </p>
-          {historyLine && (
-            <p className="mut" style={{ fontSize: 10.5 }}>
-              {historyLine}
-            </p>
-          )}
+      <div>
+        <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <span className="ct-drop-title">{title ?? `Drop ${dropNum}`}</span>
+          <button
+            type="button"
+            className="icon-btn icon-btn-sm"
+            aria-label="Rename drop"
+            onClick={() => {
+              setValue(title ?? `Drop ${dropNum}`);
+              setError(null);
+              setEditing(true);
+            }}
+          >
+            <PencilIcon />
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn"
-          style={{ width: "auto", flexShrink: 0, minHeight: 32, height: 32, padding: "0 14px", fontSize: 11.5 }}
-          onClick={() => {
-            setValue(title ?? `Drop ${dropNum}`);
-            setError(null);
-            setEditing(true);
-          }}
-        >
-          Rename
-        </button>
+        {historyLine && (
+          <p className="mut" style={{ fontSize: 10.5, marginTop: 2 }}>
+            {historyLine}
+          </p>
+        )}
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <form
+      style={{ display: "flex", flexDirection: "column", gap: 8 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
       <input
         type="text"
         className="settings-input"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder={`Drop ${dropNum}`}
+        aria-label="Drop name"
+        autoFocus
       />
       {error && <p className="notice error">{error}</p>}
-      <div style={{ display: "flex", gap: 10 }}>
-        <button
-          type="button"
-          className="btn"
-          style={{ width: "auto", minHeight: 32, height: 32, padding: "0 12px", fontSize: 11.5 }}
-          disabled={saving}
-          onClick={save}
-        >
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="submit" className="link-btn" disabled={saving}>
           {saving ? "Saving…" : "Save"}
         </button>
         <button type="button" className="link-btn" disabled={saving} onClick={() => setEditing(false)}>
           Cancel
         </button>
       </div>
-    </div>
+    </form>
   );
 }
 
 /**
- * "About this drop" (2026-10-16 revamp — founder's own ask). Used to
- * also hold rename and a repeated "Song blurbs" list; both moved out
- * this round — rename now lives in Manage drop N (the founder's own
- * "that should be in the manage drop 2 section honestly"), and the
- * per-song blurbs are meshed directly into each pick's own row in
- * PicksCard below ("i want them to be meshed, where you write the
- * notes under the song") instead of repeating the whole picks list a
- * second time here. This card is now just the one drop-level blurb,
- * kept above the picks list per the founder's own "keep that above
- * all the songs." The placeholder's loosened, journal-style wording is
- * also his own ask, now matched by each song blurb's placeholder in
- * PicksCard. Reuses curatorNotes, which already had public display
- * built (DropDetail.tsx) — this is only the write side — and also goes
- * out in the release email (src/lib/messages.ts's releaseEmailHtml).
+ * The drop write-up (2026-10-16 "About this drop"; restyled 2026-12-05
+ * to match the song thoughts — founder's "yes, match it": posts with a
+ * thin line on the left, no box, small pencil/trash on your own, and an
+ * underline field where Post shows once you type). Sits at the bottom
+ * of the Drop tab. Shows on the public drop page, in the release email
+ * (src/lib/messages.ts) and in the Spotify description.
  */
 function DropBlurbCard({
   dropNum,
@@ -834,42 +875,49 @@ function DropBlurbCard({
   onChanged: () => void;
 }) {
   return (
-    <div className="ct-card" style={{ marginTop: 20 }}>
-      <p className="label" style={{ marginBottom: 8 }}>
-        About this drop
-      </p>
-      <BlurbFeed
-        notes={dropNotes}
-        placeholder={siteCopy.dropBlurbPlaceholder}
-        renderBelowCompose={(draft) => (
-          <SpotifyBlurbCounter dropNum={dropNum} dropNotes={dropNotes} draft={draft} />
-        )}
-        onCreate={async (text) => {
-          const res = await fetch("/api/overview/drop-note", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? "Couldn't post that. Try again.");
-        }}
-        onUpdate={async (id, text) => {
-          const res = await fetch(`/api/overview/drop-note/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? "Couldn't save that. Try again.");
-        }}
-        onDelete={async (id) => {
-          const res = await fetch(`/api/overview/drop-note/${id}`, { method: "DELETE" });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? "Couldn't delete that. Try again.");
-        }}
-        onChanged={onChanged}
-      />
-    </div>
+    <section style={{ marginTop: 30 }}>
+      <div className="ct-section-head">
+        <span className="label" style={{ margin: 0 }}>
+          Drop write-up
+        </span>
+        <span className="mut" style={{ fontSize: 10.5 }}>
+          shows on the drop + Spotify
+        </span>
+      </div>
+      <div style={{ marginTop: 12 }}>
+        <BlurbFeed
+          notes={dropNotes}
+          placeholder={siteCopy.dropBlurbPlaceholder}
+          renderBelowCompose={(draft) => (
+            <SpotifyBlurbCounter dropNum={dropNum} dropNotes={dropNotes} draft={draft} />
+          )}
+          onCreate={async (text) => {
+            const res = await fetch("/api/overview/drop-note", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error ?? "Couldn't post that. Try again.");
+          }}
+          onUpdate={async (id, text) => {
+            const res = await fetch(`/api/overview/drop-note/${id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error ?? "Couldn't save that. Try again.");
+          }}
+          onDelete={async (id) => {
+            const res = await fetch(`/api/overview/drop-note/${id}`, { method: "DELETE" });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error ?? "Couldn't delete that. Try again.");
+          }}
+          onChanged={onChanged}
+        />
+      </div>
+    </section>
   );
 }
 
@@ -902,7 +950,7 @@ function SpotifyBlurbCounter({
 
   const remaining = spotifyBlurbBudget(dropNum) - combined.length;
   return (
-    <p className={remaining < 0 ? "notice error" : "notice"} style={{ marginTop: 6, fontSize: 11.5 }}>
+    <p className={remaining < 0 ? "notice error" : "mut"} style={{ marginTop: 6, fontSize: 10.5 }}>
       {remaining < 0
         ? `Spotify's description limit reached — this will be trimmed by ${Math.abs(remaining)} character${
             Math.abs(remaining) === 1 ? "" : "s"
@@ -912,29 +960,29 @@ function SpotifyBlurbCounter({
   );
 }
 
-/** A textarea that grows to fit whatever's typed instead of starting
- * short and needing a manual drag (2026-10-16 — founder's own ask: "can
- * [the blurb box] autofill size to make sure you can read all the
- * writing when writing?"). Resizes on every value change (including the
- * very first render, so a box pre-filled with a long post opens already
- * tall) by measuring scrollHeight — the standard height:auto-then-
- * scrollHeight trick, since there's no CSS-only way to size a textarea
- * to its content. Manual dragging (`resize`) is turned off since
- * there's no longer anything for it to do that this doesn't already
- * handle. Shared by BlurbFeed's compose box and BlurbPost's inline
- * editor below. */
+/** A textarea that grows to fit whatever's typed (2026-10-16 — founder's
+ * own ask). Resizes on every value change by measuring scrollHeight.
+ * 2026-12-05: drawn as a single underline (.thought-input) instead of a
+ * box, per the founder's pick for the thoughts/write-up compose field.
+ * Autocorrect etc. stay off: iOS was swallowing repeated periods
+ * (2026-10-16 report). */
 function AutoGrowTextarea({
   value,
   onChange,
   placeholder,
   disabled,
   autoFocus,
+  onSubmitShortcut,
+  ariaLabel,
 }: {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
   autoFocus?: boolean;
+  /** Cmd/Ctrl+Enter. */
+  onSubmitShortcut?: () => void;
+  ariaLabel?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -948,39 +996,34 @@ function AutoGrowTextarea({
   return (
     <textarea
       ref={ref}
-      className="settings-input"
-      style={{ resize: "none", overflow: "hidden", padding: "10px 12px", lineHeight: 1.6, minHeight: 60 }}
+      className="thought-input"
+      rows={1}
       placeholder={placeholder}
+      aria-label={ariaLabel ?? placeholder}
       value={value}
       disabled={disabled}
       autoFocus={autoFocus}
-      // Opted out of the device's own text-replacement/autocorrect
-      // engine (2026-10-16 — founder's report: typing repeated periods
-      // quickly on iOS was swallowing characters after the 2nd one).
-      // Every iOS browser runs on WebKit regardless of which app it is,
-      // so this isn't Safari-specific — any iOS browser can trigger it.
-      // These four attributes are the standard opt-out; they don't
-      // change anything for anyone typing normally.
       autoCorrect="off"
       autoCapitalize="off"
       autoComplete="off"
       spellCheck={false}
       onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (onSubmitShortcut && e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          onSubmitShortcut();
+        }
+      }}
     />
   );
 }
 
-/** A compose box plus the running feed of everyone's posts underneath,
- * oldest first (2026-10-16 "feed of posts" redesign — founder's own
- * ask, after the original one-ever-editable-draft-per-curator model
- * "didn't really feel like anything saved": every Post now appends a
- * brand-new, separately-timestamped entry instead of overwriting the
- * same draft forever, and the compose box clears right after so it's
- * obviously ready for the next thought. A curator can post as many as
- * they want per drop/song. Shared by the drop blurb and every song
- * blurb — only the placeholder and the three API calls differ, passed
- * in via props. Reuses the same .curator-notes/.curator-note classes
- * the public drop page's curator-notes block already uses. */
+/** Everyone's posts, oldest first, then a compose field (2026-10-16
+ * "feed of posts" model: every Post adds a new entry; the field clears
+ * after). Shared by the drop write-up and every song's thoughts — only
+ * the placeholder and the three API calls differ. 2026-12-05 restyle:
+ * posts first, then the field; a thin line on the left, no box; Post
+ * only appears once something's typed. */
 function BlurbFeed({
   notes,
   placeholder,
@@ -989,6 +1032,9 @@ function BlurbFeed({
   onDelete,
   onChanged,
   renderBelowCompose,
+  autoFocus,
+  draft: draftProp,
+  onDraftChange,
 }: {
   notes: Note[];
   placeholder: string;
@@ -996,19 +1042,24 @@ function BlurbFeed({
   onUpdate: (id: number, text: string) => Promise<void>;
   onDelete: (id: number) => Promise<void>;
   onChanged: () => void;
-  /** Optional extra UI rendered right under the compose box, given the
-   * live draft text (2026-10-24 — added for the drop blurb's Spotify
-   * character counter; left unused by every per-song BlurbFeed, which
-   * doesn't feed the Spotify description). */
+  /** Extra UI under the field, given the live draft (the write-up's
+   * Spotify character counter). */
   renderBelowCompose?: (draft: string) => React.ReactNode;
+  autoFocus?: boolean;
+  /** Pass both to keep an unposted draft outside this component (song
+   * thoughts: switching songs closes this one, the draft survives). */
+  draft?: string;
+  onDraftChange?: (draft: string) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [localDraft, setLocalDraft] = useState("");
+  const draft = draftProp ?? localDraft;
+  const setDraft = onDraftChange ?? setLocalDraft;
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function post() {
     const trimmed = draft.trim();
-    if (!trimmed) return;
+    if (!trimmed || posting) return;
     setPosting(true);
     setError(null);
     try {
@@ -1023,44 +1074,43 @@ function BlurbFeed({
   }
 
   return (
-    <div>
-      <AutoGrowTextarea value={draft} onChange={setDraft} placeholder={placeholder} disabled={posting} />
-      {renderBelowCompose?.(draft)}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
-        <button
-          type="button"
-          className="btn"
-          style={{ width: "auto", minHeight: 30, height: 30, padding: "0 12px", fontSize: 11.5 }}
-          disabled={posting || !draft.trim()}
-          onClick={post}
-        >
-          {posting ? "Posting…" : "Post"}
-        </button>
-        {error && <p className="notice error">{error}</p>}
-      </div>
-      {notes.length > 0 && (
-        <div className="curator-notes gz-up" style={{ marginTop: 14, gap: 12 }}>
-          {notes.map((n) => (
-            <BlurbPost key={n.id} note={n} onUpdate={onUpdate} onDelete={onDelete} onChanged={onChanged} />
-          ))}
+    <div className="thought-feed">
+      {notes.map((n) => (
+        <BlurbPost key={n.id} note={n} onUpdate={onUpdate} onDelete={onDelete} onChanged={onChanged} />
+      ))}
+      <div>
+        <div className="thought-compose">
+          <AutoGrowTextarea
+            value={draft}
+            onChange={setDraft}
+            placeholder={placeholder}
+            disabled={posting}
+            autoFocus={autoFocus}
+            onSubmitShortcut={post}
+          />
+          {draft.trim() && (
+            <button type="button" className="link-btn" disabled={posting} onClick={post}>
+              {posting ? "Posting…" : "Post"}
+            </button>
+          )}
         </div>
-      )}
+        {renderBelowCompose?.(draft)}
+        {error && (
+          <p className="notice error" style={{ marginTop: 6 }}>
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
 
-/** One post in a BlurbFeed. Read-only (name + relative time + text) for
- * everyone else's; the viewer's own posts (`note.mine`) grow a small
- * Edit/Delete pair — Edit swaps the post in place for an auto-growing
- * textarea with Save/Cancel, same spirit as Rename's own inline-edit
- * pattern elsewhere in this file; Delete swaps to an are-you-sure
- * confirmation in place, same two-step pattern ShipDropCard's Cancel
- * already uses, since a post is enough work to write that an accidental
- * tap shouldn't be able to lose it. "edited" shows whenever a post's
- * updatedAt has actually moved past its createdAt by more than a
- * minute — small slop so the save that creates a post (createdAt and
- * updatedAt land within milliseconds of each other) never misreads as
- * an edit. */
+/** One post in a BlurbFeed: the text, then "— name · 2h ago". The
+ * viewer's own posts get a small pencil and trash (2026-12-05 — the
+ * founder's pick over Edit/Delete text buttons). Pencil swaps the post
+ * for a field with Save/Cancel; trash asks once before deleting, since
+ * a post is enough work that a stray tap shouldn't lose it. "edited"
+ * shows once updatedAt is more than a minute past createdAt. */
 function BlurbPost({
   note,
   onUpdate,
@@ -1078,6 +1128,7 @@ function BlurbPost({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isClient = useIsClient();
 
   const edited = new Date(note.updatedAt).getTime() - new Date(note.createdAt).getTime() > 60_000;
 
@@ -1111,16 +1162,10 @@ function BlurbPost({
 
   if (confirmingDelete) {
     return (
-      <div className="curator-note">
+      <div className="thought">
         <p style={{ fontSize: 12, lineHeight: 1.6 }}>Delete this post? This can&rsquo;t be undone.</p>
-        <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-          <button
-            type="button"
-            className="btn btn-danger"
-            style={{ width: "auto", minHeight: 28, height: 28, padding: "0 12px", fontSize: 11.5 }}
-            disabled={deleting}
-            onClick={doDelete}
-          >
+        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+          <button type="button" className="link-btn" style={{ color: "var(--err)" }} disabled={deleting} onClick={doDelete}>
             {deleting ? "Deleting…" : "Yes, delete it"}
           </button>
           <button
@@ -1146,16 +1191,10 @@ function BlurbPost({
 
   if (editing) {
     return (
-      <div className="curator-note">
-        <AutoGrowTextarea value={value} onChange={setValue} disabled={saving} autoFocus />
-        <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 8 }}>
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "auto", minHeight: 28, height: 28, padding: "0 12px", fontSize: 11.5 }}
-            disabled={saving || !value.trim()}
-            onClick={save}
-          >
+      <div className="thought">
+        <AutoGrowTextarea value={value} onChange={setValue} disabled={saving} autoFocus onSubmitShortcut={save} ariaLabel="Edit post" />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+          <button type="button" className="link-btn" disabled={saving || !value.trim()} onClick={save}>
             {saving ? "Saving…" : "Save"}
           </button>
           <button
@@ -1177,30 +1216,31 @@ function BlurbPost({
   }
 
   return (
-    <div className="curator-note">
-      <div className="curator-name">
+    <div className="thought">
+      <div className="thought-text">{note.text}</div>
+      <div className="thought-meta">
+        <span style={{ color: "var(--role-curator)" }}>—</span>
         <RoleName name={note.curatorName} isCurator />
-        <span className="mut" style={{ fontSize: 10.5, marginLeft: 6 }}>
-          {formatRelativeTime(new Date(note.createdAt))}
+        <span className="mut">
+          {isClient ? `· ${formatRelativeTime(new Date(note.createdAt))}` : ""}
           {edited ? " · edited" : ""}
         </span>
+        {note.mine && (
+          <>
+            <button type="button" className="icon-btn icon-btn-sm" aria-label="Edit post" onClick={() => setEditing(true)}>
+              <PencilIcon size={13} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn icon-btn-sm"
+              aria-label="Delete post"
+              onClick={() => setConfirmingDelete(true)}
+            >
+              <TrashIcon size={13} />
+            </button>
+          </>
+        )}
       </div>
-      <div className="note-text">{note.text}</div>
-      {note.mine && (
-        <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-          <button type="button" className="link-btn" style={{ fontSize: 11 }} onClick={() => setEditing(true)}>
-            Edit
-          </button>
-          <button
-            type="button"
-            className="link-btn"
-            style={{ fontSize: 11, color: "var(--err)" }}
-            onClick={() => setConfirmingDelete(true)}
-          >
-            Delete
-          </button>
-        </div>
-      )}
       {error && (
         <p className="notice error" style={{ marginTop: 6 }}>
           {error}
@@ -1218,9 +1258,12 @@ function BlurbPost({
 function ScheduleShipField({
   scheduledShipAt,
   onChanged,
+  onClose,
 }: {
   scheduledShipAt: string | null;
   onChanged: () => void;
+  /** Collapses the field back to the one-line "Ships …" view. */
+  onClose?: () => void;
 }) {
   const [value, setValue] = useState(scheduledShipAt ? toDatetimeLocalValue(scheduledShipAt) : "");
   const [saving, setSaving] = useState(false);
@@ -1240,6 +1283,7 @@ function ScheduleShipField({
         setError(data.error ?? "Couldn't save that. Try again.");
         return;
       }
+      onClose?.();
       onChanged();
     } catch {
       setError("Couldn't save that. Try again.");
@@ -1285,354 +1329,202 @@ function ScheduleShipField({
             Clear
           </button>
         )}
+        {onClose && (
+          <button type="button" className="link-btn" disabled={saving} onClick={onClose}>
+            Cancel
+          </button>
+        )}
       </div>
       {error && <p className="notice error">{error}</p>}
     </div>
   );
 }
 
-type SearchResult = {
-  id: string;
-  title: string;
-  artist: string;
-  artworkUrl: string | null;
-  externalUrl: string | null;
-};
+/** How long a removed pick can be brought back before it's really gone. */
+const UNDO_MS = 5000;
 
-/** Live Spotify search, debounced as you type — same pattern as
- * Browse's search bar (src/app/_components/BrowseSearch.tsx).
- * Search-only now (2026-10-16 — founder's own ask, removing the old
- * "paste a link directly" fallback that used to sit right below this:
- * "we can remove that in this drop ship area"). Note this does mean a
- * curator has no way to add a song by hand anymore if Spotify search
- * itself is ever unavailable — flagged to the founder before making
- * this change, since an earlier round had deliberately made that paste
- * path always-visible for curators who mostly paste Apple Music links;
- * this round's explicit answer was still "yes, remove it." */
 /**
- * Search-and-add and the submission pile, merged under one "Add songs"
- * card (2026-10-23 revamp — founder's own ask, after liking the idea of
- * merging the two but wanting duplicate-check kept and the submissions
- * row to look identical to a search result, "Add" included rather than
- * "Quick-add"). Always rendered, never conditional on hasOpenDrop — it
- * goes inert with its own explanatory line instead of disappearing when
- * nothing's open, per his explicit "should be open at all times."
+ * "Songs in this drop" (2026-12-05 one-scroll redesign). One 2-line row
+ * per pick (title; artist · who picked it) with two small icons: a
+ * bubble that opens that song's thoughts right under it (count shown
+ * when it has some; one song open at a time — founder's picks), and a
+ * trash can. Remove is one tap with an Undo: the row hides at once and
+ * the real DELETE only goes out after UNDO_MS, or straight away if the
+ * curator removes another song, switches tab or leaves the page (sent
+ * with keepalive so it still lands). Songs are added from the header
+ * search — the line under the heading opens it.
  */
-function AddSongsCard({
+function SongsSection({
   hasOpenDrop,
-  pile,
-  onAdded,
+  picks,
+  songNotes,
+  onChanged,
 }: {
   hasOpenDrop: boolean;
-  pile: PileItem[];
-  onAdded: () => void;
+  picks: Pick[];
+  songNotes: Record<number, Note[]>;
+  onChanged: () => void;
 }) {
-  return (
-    <div className="ct-card" style={{ marginTop: 20 }}>
-      <p className="label" style={{ marginBottom: 10 }}>
-        Add songs
-      </p>
-      <AddPick hasOpenDrop={hasOpenDrop} onAdded={onAdded} />
-      <div style={{ height: 1, background: "var(--ln)", margin: "18px 0" }} />
-      <PileCard pile={pile} hasOpenDrop={hasOpenDrop} onAdded={onAdded} />
-    </div>
-  );
-}
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [hidden, setHidden] = useState<number[]>([]);
+  const [pending, setPending] = useState<Pick | null>(null);
+  const [toastError, setToastError] = useState<string | null>(null);
+  const pendingRef = useRef<Pick | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-// Exported (2026-12-04) so Account's "Add to this drop" box can reuse
-// the exact same search-and-add a curator gets in Curator tools.
-export function AddPick({ hasOpenDrop, onAdded }: { hasOpenDrop: boolean; onAdded: () => void }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[] | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [spotifyUnavailable, setSpotifyUnavailable] = useState(false);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function handleQueryChange(value: string) {
-    setQuery(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    const q = value.trim();
-    if (!q) {
-      setResults(null);
-      return;
-    }
-
-    setLoading(true);
-    debounceRef.current = setTimeout(async () => {
-      try {
-        const res = await fetch(`/api/room/search?q=${encodeURIComponent(q)}`);
-        const data = await res.json().catch(() => null);
-        if (data?.spotifyUnavailable) {
-          setSpotifyUnavailable(true);
-          setResults([]);
-        } else {
-          setSpotifyUnavailable(false);
-          setResults(data?.results ?? []);
-        }
-      } catch {
-        setResults([]);
-      } finally {
-        setLoading(false);
-      }
-    }, 350);
+  function unhide(id: number) {
+    setHidden((h) => h.filter((x) => x !== id));
   }
 
+  async function commitRemove(pick: Pick, keepalive: boolean) {
+    try {
+      const res = await fetch(`/api/room/picks/${pick.id}`, { method: "DELETE", keepalive });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? `Couldn't remove "${pick.title}". Try again.`);
+      }
+      onChanged();
+    } catch (err) {
+      if (keepalive) return;
+      unhide(pick.id);
+      setToastError(err instanceof Error ? err.message : `Couldn't remove "${pick.title}". Try again.`);
+    }
+  }
+
+  function flush(keepalive = false) {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const p = pendingRef.current;
+    pendingRef.current = null;
+    setPending(null);
+    if (p) void commitRemove(p, keepalive);
+  }
+
+  function remove(pick: Pick) {
+    flush();
+    setToastError(null);
+    setHidden((h) => [...h, pick.id]);
+    setOpenId((cur) => (cur === pick.id ? null : cur));
+    pendingRef.current = pick;
+    setPending(pick);
+    timerRef.current = setTimeout(() => flush(), UNDO_MS);
+  }
+
+  function undo() {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    const p = pendingRef.current;
+    pendingRef.current = null;
+    setPending(null);
+    if (p) unhide(p.id);
+  }
+
+  // Leaving the page or this tab mid-Undo still removes the song.
+  const flushRef = useRef(flush);
   useEffect(() => {
+    flushRef.current = flush;
+  });
+  useEffect(() => {
+    const onHide = () => flushRef.current(true);
+    window.addEventListener("pagehide", onHide);
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      window.removeEventListener("pagehide", onHide);
+      flushRef.current(true);
     };
   }, []);
 
-  const trimmed = query.trim();
-
-  function handleAdded() {
-    setQuery("");
-    setResults(null);
-    onAdded();
-  }
+  const visible = picks.filter((p) => !hidden.includes(p.id));
 
   return (
-    <div>
-      <p className="label" style={{ marginBottom: 10 }}>
-        Search and add
-      </p>
-      <input
-        type="text"
-        className="settings-input"
-        placeholder={siteCopy.addPickSearchPlaceholder}
-        value={query}
-        onChange={(e) => handleQueryChange(e.target.value)}
-        disabled={!hasOpenDrop}
-      />
-
-      {!hasOpenDrop && (
-        <p className="mut" style={{ fontSize: 11.5, marginTop: 10 }}>
-          No drop in progress right now — start one from Overview to add songs.
-        </p>
-      )}
-
-      {hasOpenDrop && loading && (
-        <p className="mut" style={{ fontSize: 11.5, marginTop: 10 }}>
-          Searching…
-        </p>
-      )}
-
-      {hasOpenDrop && !loading && trimmed && spotifyUnavailable && (
-        <p className="mut" style={{ fontSize: 11.5, marginTop: 10 }}>
-          Spotify search isn&rsquo;t available right now — try again in a bit.
-        </p>
-      )}
-
-      {hasOpenDrop && !loading && trimmed && !spotifyUnavailable && results && results.length === 0 && (
-        <p className="mut" style={{ fontSize: 11.5, marginTop: 10 }}>
-          No matches on Spotify for that.
-        </p>
-      )}
-
-      {hasOpenDrop && !loading && trimmed && !spotifyUnavailable && results && results.length > 0 && (
-        <div className="roster-list" style={{ marginTop: 10 }}>
-          {results.map((r) => (
-            <SearchResultRow key={r.id} result={r} onAdded={handleAdded} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function SearchResultRow({ result, onAdded }: { result: SearchResult; onAdded: () => void }) {
-  const [state, setState] = useState<"idle" | "adding" | "error">("idle");
-  const [error, setError] = useState<string | null>(null);
-  const [duplicate, setDuplicate] = useState<DuplicateInfo | null>(null);
-
-  async function add(force: boolean) {
-    setState("adding");
-    setError(null);
-    try {
-      const res = await fetch("/api/room/picks/spotify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          spotifyId: result.id,
-          title: result.title,
-          artist: result.artist,
-          artworkUrl: result.artworkUrl,
-          externalUrl: result.externalUrl,
-          force,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error ?? "Something went wrong. Try again.");
-        setState("error");
-        return;
-      }
-      if (data.duplicate) {
-        setDuplicate(data.existing ?? {});
-        setState("idle");
-        return;
-      }
-      onAdded();
-    } catch {
-      setError("Something went wrong. Try again.");
-      setState("error");
-    }
-  }
-
-  return (
-    <div className="roster-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        {result.artworkUrl ? (
-          <FallbackImg
-            src={result.artworkUrl}
-            className="track-row-art"
-            fallbackClassName="track-row-art track-row-art-empty"
-          />
-        ) : (
-          <div className="track-row-art track-row-art-empty" aria-hidden="true" />
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="track-title">{result.title}</div>
-          <div className="track-artist">{result.artist}</div>
-        </div>
-        {state === "idle" && (
-          <button
-            type="button"
-            className="btn"
-            style={{ width: "auto", minHeight: 32, height: 32, padding: "0 12px", fontSize: 11, flexShrink: 0 }}
-            onClick={() => add(false)}
-          >
-            Add
-          </button>
-        )}
-        {state === "adding" && (
-          <span className="mut" style={{ fontSize: 11, flexShrink: 0 }}>
-            Adding…
-          </span>
-        )}
+    <section style={{ marginTop: 30 }}>
+      <div className="ct-section-head">
+        <span className="label" style={{ margin: 0 }}>
+          Songs in this drop ({visible.length})
+        </span>
       </div>
-
-      {duplicate && (
-        <div className="duplicate-notice gz-up">
-          <p style={{ fontSize: 12, lineHeight: 1.6 }}>
-            {duplicate.title && duplicate.artist
-              ? `"${duplicate.title}" by ${duplicate.artist} is already in for this drop.`
-              : "This is already in for this drop."}{" "}
-            Still want to add it?
-          </p>
-          <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
-            <button
-              type="button"
-              className="btn"
-              style={{ width: "auto", minHeight: 32, height: 32, padding: "0 12px", fontSize: 11.5 }}
-              onClick={() => add(true)}
-            >
-              Add it anyway
-            </button>
-            <button type="button" className="link-btn" onClick={() => setDuplicate(null)}>
-              Never mind
-            </button>
-          </div>
-        </div>
-      )}
-
-      {state === "error" && error && (
-        <p className="notice error" style={{ marginTop: 0 }}>
-          {error}
+      {hasOpenDrop ? (
+        <button type="button" className="ct-search-hint" onClick={openHeaderSearch}>
+          ↑ Add songs from the search bar up top.
+        </button>
+      ) : (
+        <p className="mut" style={{ fontSize: 11.5, margin: "10px 0 4px" }}>
+          No drop is open. Start one above to add songs.
         </p>
       )}
-    </div>
-  );
-}
 
-/**
- * "This cycle's picks" + the per-song blurb boxes, meshed into one
- * list (2026-10-16 — founder's own ask: "i want them to be meshed,
- * where you write the notes under the song" — previously these were
- * two separate lists that each repeated every song). Each row is now
- * the song itself plus its blurb composer, always open underneath —
- * no collapsing disclosure, per his "always open" answer.
- */
-function PicksCard({
-  picks,
-  songNotes,
-  onRemoved,
-  onViewNotes,
-}: {
-  picks: Pick[];
-  songNotes: Record<number, Note[]>;
-  onRemoved: () => void;
-  onViewNotes: () => void;
-}) {
-  return (
-    <div className="ct-card" style={{ marginTop: 20 }}>
-      <p className="label" style={{ marginBottom: 10 }}>
-        This cycle&rsquo;s picks ({picks.length})
-      </p>
-      {picks.length === 0 ? (
-        <div className="empty-state" style={{ padding: "12px 0" }}>
-          {siteCopy.emptyPicksText}
-        </div>
+      {visible.length === 0 ? (
+        hasOpenDrop && (
+          <div className="empty-state" style={{ padding: "12px 0" }}>
+            {siteCopy.emptyPicksText}
+          </div>
+        )
       ) : (
-        <div className="pile-list">
-          {picks.map((p) => (
+        <div>
+          {visible.map((p) => (
             <PickRow
               key={p.id}
               pick={p}
-              hasNote={(songNotes[p.id] ?? []).length > 0}
-              onRemoved={onRemoved}
-              onViewNotes={onViewNotes}
+              notes={songNotes[p.id] ?? []}
+              open={openId === p.id}
+              onToggle={() => setOpenId((cur) => (cur === p.id ? null : p.id))}
+              onRemove={() => remove(p)}
+              onChanged={onChanged}
+              draft={drafts[p.id] ?? ""}
+              onDraftChange={(d) => setDrafts((all) => ({ ...all, [p.id]: d }))}
             />
           ))}
         </div>
       )}
-    </div>
+
+      {(pending || toastError) && (
+        <div className="undo-toast gz-up" role="status">
+          {toastError ? (
+            <>
+              <span>{toastError}</span>
+              <button type="button" className="undo-toast-btn" onClick={() => setToastError(null)}>
+                OK
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="undo-toast-text">Removed &ldquo;{pending?.title}&rdquo;</span>
+              <button type="button" className="undo-toast-btn" onClick={undo}>
+                Undo
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 
-/** Just the song + Remove now (2026-10-23 revamp) — the inline blurb
- * composer that used to live under every row moved out to its own
- * Thoughts tab (founder's "Variant B" pick, see CuratorToolsPanel's
- * own comment). A small "has a note →" link is the only trace left
- * here, and only shows when a blurb actually exists; tapping it jumps
- * straight to Thoughts instead of making the viewer hunt for the tab
- * themselves. */
 function PickRow({
   pick,
-  hasNote,
-  onRemoved,
-  onViewNotes,
+  notes,
+  open,
+  onToggle,
+  onRemove,
+  onChanged,
+  draft,
+  onDraftChange,
 }: {
   pick: Pick;
-  hasNote: boolean;
-  onRemoved: () => void;
-  onViewNotes: () => void;
+  notes: Note[];
+  open: boolean;
+  onToggle: () => void;
+  onRemove: () => void;
+  onChanged: () => void;
+  draft: string;
+  onDraftChange: (draft: string) => void;
 }) {
-  const [removing, setRemoving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove() {
-    setRemoving(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/room/picks/${pick.id}`, { method: "DELETE" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error ?? "Couldn't remove that. Try again.");
-        return;
-      }
-      onRemoved();
-    } catch {
-      setError("Couldn't remove that. Try again.");
-    } finally {
-      setRemoving(false);
-    }
-  }
+  const count = notes.length;
+  const panelId = `thoughts-${pick.id}`;
 
   return (
-    <div className="pile-row">
-      <div className="pile-info" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <div className="ct-song-row">
+      <div className="ct-song-main">
         {pick.artworkUrl ? (
           <FallbackImg
             src={pick.artworkUrl}
@@ -1642,37 +1534,78 @@ function PickRow({
         ) : (
           <div className="track-row-art track-row-art-empty" aria-hidden="true" />
         )}
-        <div style={{ minWidth: 0 }}>
-          <div className="track-title">{pick.title}</div>
-          <div className="track-artist">{pick.artist}</div>
-          {pick.curatorCredit && <div className="pile-meta">picked by {pick.curatorCredit}</div>}
-          {hasNote && (
-            <button
-              type="button"
-              className="link-btn"
-              style={{ fontSize: 10.5, marginTop: 2, padding: 0 }}
-              onClick={onViewNotes}
-            >
-              has a note <NavArrowIcon size={10.5} />
-            </button>
-          )}
+        <div className="ct-song-text">
+          <div className="ct-song-title">{pick.title}</div>
+          <div className="ct-song-sub">
+            {pick.artist}
+            {pick.curatorCredit && (
+              <>
+                {" · "}
+                <span style={{ color: "var(--role-curator)" }}>{pick.curatorCredit}</span>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-      <div className="pile-action">
-        <button type="button" className="link-btn" onClick={remove} disabled={removing}>
-          {removing ? "Removing…" : "Remove"}
+        <button
+          type="button"
+          className={`icon-btn${count > 0 || draft.trim() ? " on" : ""}${open ? " open" : ""}`}
+          aria-label={`Thoughts on ${pick.title}${count > 0 ? ` (${count})` : ""}`}
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
+        >
+          <BubbleIcon />
+          {count > 0 && <span>{count}</span>}
         </button>
-        {error && (
-          <p className="notice error" style={{ marginTop: 6, maxWidth: 160 }}>
-            {error}
-          </p>
-        )}
+        <button type="button" className="icon-btn" aria-label={`Remove ${pick.title}`} onClick={onRemove}>
+          <TrashIcon />
+        </button>
       </div>
+
+      {open && (
+        <div id={panelId} className="ct-song-thoughts">
+          <BlurbFeed
+            notes={notes}
+            placeholder="Add a thought…"
+            autoFocus={count === 0}
+            draft={draft}
+            onDraftChange={onDraftChange}
+            onCreate={async (text) => {
+              const res = await fetch("/api/overview/song-note", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ songId: pick.id, text }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.error ?? "Couldn't post that. Try again.");
+            }}
+            onUpdate={async (id, text) => {
+              const res = await fetch(`/api/overview/song-note/${id}`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.error ?? "Couldn't save that. Try again.");
+            }}
+            onDelete={async (id) => {
+              const res = await fetch(`/api/overview/song-note/${id}`, { method: "DELETE" });
+              const data = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(data.error ?? "Couldn't delete that. Try again.");
+            }}
+            onChanged={onChanged}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-function PileCard({
+/** Songs listeners sent in, under the picks (2026-12-05 — founder's
+ * "below the picks under a small Submissions label, each with Add").
+ * Same 2-line rows; Add keeps the exact button it had (his ask: "i
+ * want the add button to stay how it is now"). */
+function SubmissionsSection({
   pile,
   hasOpenDrop,
   onAdded,
@@ -1682,16 +1615,18 @@ function PileCard({
   onAdded: () => void;
 }) {
   return (
-    <div>
-      <p className="label" style={{ marginBottom: 6 }}>
-        From submissions ({pile.length})
-      </p>
-      {/* Always-visible, not an InfoTip (2026-10-13 "site clarity" round,
-          see claude/next-build.md) — this is the one spot curators
-          actually got stuck on, per the founder's own explanation
-          screenshot, so it stays as a plain line rather than something
-          hidden behind an icon someone has to find. */}
-      <p className="mut" style={{ fontSize: 11, marginBottom: 10 }}>
+    <section style={{ marginTop: 30 }}>
+      <div className="ct-section-head">
+        <span className="label" style={{ margin: 0 }}>
+          Submissions ({pile.length})
+        </span>
+        <span className="mut" style={{ fontSize: 10.5 }}>
+          sent in by listeners
+        </span>
+      </div>
+      {/* Always-visible line, not an InfoTip (2026-10-13) — this is the
+          one spot curators actually got stuck on. */}
+      <p className="mut" style={{ fontSize: 11, margin: "10px 0 4px" }}>
         {siteCopy.pilePickHint}
       </p>
       {pile.length === 0 ? (
@@ -1699,13 +1634,13 @@ function PileCard({
           {siteCopy.emptyPileText}
         </div>
       ) : (
-        <div className="pile-list">
+        <div>
           {pile.map((item) => (
             <PileRow key={item.id} item={item} hasOpenDrop={hasOpenDrop} onAdded={onAdded} />
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -1721,6 +1656,7 @@ function PileRow({
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alreadyAdded = !!item.pulledAt;
+  const isClient = useIsClient();
 
   async function quickAdd() {
     setAdding(true);
@@ -1744,9 +1680,17 @@ function PileRow({
     }
   }
 
+  const sub = [
+    item.title && item.artist ? item.artist : null,
+    `sent by ${item.submittedBy ?? "someone"}`,
+    isClient ? formatRelativeTime(new Date(item.submittedAt)) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <div className="pile-row">
-      <div className="pile-info" style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <div className="ct-song-row">
+      <div className="ct-song-main">
         {item.artworkUrl ? (
           <FallbackImg
             src={item.artworkUrl}
@@ -1756,22 +1700,17 @@ function PileRow({
         ) : (
           <div className="track-row-art track-row-art-empty" aria-hidden="true" />
         )}
-        <div style={{ minWidth: 0 }}>
-          <div className="track-title">{item.title && item.artist ? item.title : item.link}</div>
-          {item.title && item.artist && <div className="track-artist">{item.artist}</div>}
-          <div className="pile-meta">
-            {item.submittedBy ?? "—"} · {formatRelativeTime(new Date(item.submittedAt))}
-          </div>
+        <div className="ct-song-text">
+          <div className="ct-song-title">{item.title && item.artist ? item.title : item.link}</div>
+          <div className="ct-song-sub">{sub}</div>
         </div>
-      </div>
-      <div className="pile-action">
         {alreadyAdded ? (
           <span className="pile-added">Added ✓</span>
         ) : (
           <button
             type="button"
             className="btn"
-            style={{ width: "auto", minHeight: 32, height: 32, padding: "0 12px", fontSize: 11.5 }}
+            style={{ width: "auto", minHeight: 32, height: 32, padding: "0 12px", fontSize: 11.5, flexShrink: 0 }}
             onClick={quickAdd}
             disabled={adding || !hasOpenDrop}
             title={!hasOpenDrop ? "No drop in progress right now" : undefined}
@@ -1779,121 +1718,12 @@ function PileRow({
             {adding ? "Adding…" : "Add"}
           </button>
         )}
-        {error && (
-          <p className="notice error" style={{ marginTop: 6, maxWidth: 160 }}>
-            {error}
-          </p>
-        )}
       </div>
-    </div>
-  );
-}
-
-/**
- * The drop write-up plus every pick's own commentary, grouped together
- * (2026-10-23 revamp — founder's own "Variant B" pick after comparing it
- * side by side with the old meshed-under-each-pick layout). Reuses
- * DropBlurbCard unchanged for the "about this drop" half; the per-song
- * half is the same BlurbFeed wiring PickRow used to carry inline, just
- * moved here and repeated once per pick.
- */
-function ThoughtsSection({
-  dropNum,
-  dropNotes,
-  picks,
-  songNotes,
-  onChanged,
-}: {
-  dropNum: number;
-  dropNotes: Note[];
-  picks: Pick[];
-  songNotes: Record<number, Note[]>;
-  onChanged: () => void;
-}) {
-  return (
-    <>
-      <DropBlurbCard dropNum={dropNum} dropNotes={dropNotes} onChanged={onChanged} />
-
-      <p className="label" style={{ marginTop: 20, marginBottom: 10 }}>
-        Song thoughts
-      </p>
-      {picks.length === 0 ? (
-        <div className="empty-state" style={{ padding: "12px 0" }}>
-          No picks yet this cycle — add some from Pick songs first.
-        </div>
-      ) : (
-        <div className="ct-card">
-          {picks.map((p, i) => (
-            <SongThoughtRow
-              key={p.id}
-              pick={p}
-              notes={songNotes[p.id] ?? []}
-              onChanged={onChanged}
-              last={i === picks.length - 1}
-            />
-          ))}
-        </div>
+      {error && (
+        <p className="notice error" style={{ marginTop: 6 }}>
+          {error}
+        </p>
       )}
-    </>
-  );
-}
-
-function SongThoughtRow({
-  pick,
-  notes,
-  onChanged,
-  last,
-}: {
-  pick: Pick;
-  notes: Note[];
-  onChanged: () => void;
-  last: boolean;
-}) {
-  return (
-    <div style={last ? undefined : { borderBottom: "1px solid var(--ln)", paddingBottom: 18, marginBottom: 18 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-        {pick.artworkUrl ? (
-          <FallbackImg
-            src={pick.artworkUrl}
-            className="track-row-art"
-            fallbackClassName="track-row-art track-row-art-empty"
-          />
-        ) : (
-          <div className="track-row-art track-row-art-empty" aria-hidden="true" />
-        )}
-        <div style={{ minWidth: 0 }}>
-          <div className="track-title">{pick.title}</div>
-          <div className="track-artist">{pick.artist}</div>
-        </div>
-      </div>
-      <BlurbFeed
-        notes={notes}
-        placeholder={siteCopy.songBlurbPlaceholder}
-        onCreate={async (text) => {
-          const res = await fetch("/api/overview/song-note", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ songId: pick.id, text }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? "Couldn't post that. Try again.");
-        }}
-        onUpdate={async (id, text) => {
-          const res = await fetch(`/api/overview/song-note/${id}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? "Couldn't save that. Try again.");
-        }}
-        onDelete={async (id) => {
-          const res = await fetch(`/api/overview/song-note/${id}`, { method: "DELETE" });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error ?? "Couldn't delete that. Try again.");
-        }}
-        onChanged={onChanged}
-      />
     </div>
   );
 }
@@ -2005,20 +1835,11 @@ function BuildPlaylistRow({ drop, onBuilt }: { drop: MissingPlaylistDrop; onBuil
 type MoreKey = "curators" | "top10" | "options";
 
 /**
- * Curators / Subscriber Top 10 / Drop covers, as a small grid of
- * buttons rather than three stacked plain-text disclosures (2026-10-27
- * round — founder's report he didn't like how those three looked:
- * "make the buttons... match the other buttons and be another color."
- * Picked "C" — the card-grid option — after comparing it against the
- * others, "let's try it out"). One at a time, accordion-style: clicking
- * an already-open card closes it, clicking a different one switches to
- * it — same single-section-open spirit the rest of this tab already
- * has (Overview/Pick songs/Thoughts/More themselves are mutually
- * exclusive tabs). Content underneath each is unchanged from before,
- * just no longer nested inside its own small card — only the card you
- * see here when nothing's open did the ▼/▲ disclosure job before.
- * Only renders a card for a section that actually has something to
- * show, same as the old conditional rendering this replaces.
+ * The More tab's rarely used sections (2026-12-05: stacked rows with a
+ * one-line description each, from the approved mockup; was a small
+ * card grid since 2026-10-27). One open at a time: tapping an open row
+ * closes it, tapping another switches. A row only shows when its
+ * section has something in it.
  */
 function MoreSection({
   roster,
@@ -2037,83 +1858,80 @@ function MoreSection({
     setOpen((cur) => (cur === key ? null : key));
   }
 
+  const rows: { key: MoreKey; title: string; sub: string; show: boolean }[] = [
+    { key: "curators", title: `Curators (${roster.length})`, sub: "who can pick songs", show: true },
+    {
+      key: "top10",
+      title: "Subscriber Top 10",
+      sub: top10
+        ? `drop ${top10.dropNum} · ${top10.phase === "open" ? "voting open" : top10.phase === "closed" ? "voting closed" : "voting opens soon"}`
+        : "",
+      show: !!top10,
+    },
+    {
+      key: "options",
+      title: `Drop options (${publishedDrops.length})`,
+      sub: "covers and Apple Music links",
+      show: publishedDrops.length > 0,
+    },
+  ];
+
   return (
-    <div style={{ marginTop: 20 }}>
-      <div className="more-card-grid">
-        <button
-          type="button"
-          className={`more-card${open === "curators" ? " active" : ""}`}
-          onClick={() => toggle("curators")}
-        >
-          Curators
-          <br />({roster.length})
-        </button>
-        {top10 && (
-          <button
-            type="button"
-            className={`more-card${open === "top10" ? " active" : ""}`}
-            onClick={() => toggle("top10")}
-          >
-            Subscriber
-            <br />
-            Top 10
-          </button>
-        )}
-        {publishedDrops.length > 0 && (
-          <button
-            type="button"
-            className={`more-card${open === "options" ? " active" : ""}`}
-            onClick={() => toggle("options")}
-          >
-            Drop options
-            <br />({publishedDrops.length})
-          </button>
-        )}
-      </div>
+    <div className="more-rows">
+      {rows
+        .filter((r) => r.show)
+        .map((r) => (
+          <div key={r.key}>
+            <button
+              type="button"
+              className={`more-row${open === r.key ? " active" : ""}`}
+              aria-expanded={open === r.key}
+              onClick={() => toggle(r.key)}
+            >
+              <span style={{ minWidth: 0 }}>
+                <span className="more-row-title">{r.title}</span>
+                <span className="more-row-sub">{r.sub}</span>
+              </span>
+              <span className="more-row-chev" aria-hidden="true">
+                {open === r.key ? "▾" : "›"}
+              </span>
+            </button>
 
-      {open === "curators" && (
-        <div className="ct-card gz-up">
-          <div className="roster-list">
-            {roster.map((c) => (
-              <div key={c.id} className="roster-row">
-                <span className="roster-name">{c.name}</span>
-                <span className="roster-meta">
-                  {c.picksThisCycle} this cycle · {c.picksLifetime} lifetime · joined{" "}
-                  {joinedLabel(c.joinedAt)}
-                </span>
+            {open === r.key && r.key === "curators" && (
+              <div className="ct-card gz-up" style={{ marginTop: 8 }}>
+                <div className="roster-list">
+                  {roster.map((c) => (
+                    <div key={c.id} className="roster-row">
+                      <span className="roster-name">{c.name}</span>
+                      <span className="roster-meta">
+                        {c.picksThisCycle} this cycle · {c.picksLifetime} lifetime · joined {joinedLabel(c.joinedAt)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
-      )}
+            )}
 
-      {open === "top10" && top10 && (
-        <div className="ct-card gz-up">
-          <Top10Card {...top10} />
-        </div>
-      )}
+            {open === r.key && r.key === "top10" && top10 && (
+              <div className="ct-card gz-up" style={{ marginTop: 8 }}>
+                <Top10Card {...top10} />
+              </div>
+            )}
 
-      {/* Per-shipped-drop actions: cover download (2026-10-18 — founder's
-          own ask: "a place in curator where i can automatically download
-          the covers created from the drops," for making social posts —
-          reuses the exact same /api/drops/[num]/cover the release email
-          and auto-built Spotify playlist already use, no new image
-          anywhere; that route is public/unauthenticated by design so
-          email clients can load the <img>, but the link to it only ever
-          shows up here) plus, as of 2026-10-27, an always-editable Apple
-          Music link — founder's own ask, folding the old ship-time-only
-          field into this same "Drop options" area: "a drop options
-          area, where i add the apple link, able to download covers,
-          etc." See DropOptionsRow below for the per-row logic. */}
-      {open === "options" && (
-        <div className="ct-card gz-up">
-          <div className="roster-list">
-            {publishedDrops.map((d) => (
-              <DropOptionsRow key={d.num} drop={d} onChanged={onChanged} />
-            ))}
+            {/* Per-shipped-drop actions: cover download (2026-10-18) and
+                the always-editable Apple Music link (2026-10-27). See
+                DropOptionsRow below. */}
+            {open === r.key && r.key === "options" && (
+              <div className="ct-card gz-up" style={{ marginTop: 8 }}>
+                <div className="roster-list">
+                  {publishedDrops.map((d) => (
+                    <DropOptionsRow key={d.num} drop={d} onChanged={onChanged} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        ))}
     </div>
   );
 }
