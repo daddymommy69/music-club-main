@@ -4,6 +4,7 @@ import {
   formatDropMonth,
   groupArtists,
   includesQuery,
+  isSearchableQuery,
   parseDropNumber,
   pickDrops,
   pickPeople,
@@ -36,6 +37,16 @@ describe("parseDropNumber", () => {
 
   it.each(["", "0", "drop", "3 feet high", "frank", "drop 3 song", "-1"])("ignores %j", (q) => {
     expect(parseDropNumber(q)).toBeNull();
+  });
+});
+
+describe("isSearchableQuery", () => {
+  it("needs 2+ characters, except a bare drop number", () => {
+    expect(isSearchableQuery("a")).toBe(false);
+    expect(isSearchableQuery(" ")).toBe(false);
+    expect(isSearchableQuery("ab")).toBe(true);
+    expect(isSearchableQuery("3")).toBe(true);
+    expect(isSearchableQuery("0")).toBe(false);
   });
 });
 

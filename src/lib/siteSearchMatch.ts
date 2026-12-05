@@ -34,6 +34,13 @@ export function parseDropNumber(q: string): number | null {
   return n > 0 ? n : null;
 }
 
+/** Long enough to search: 2+ characters, or a bare drop number like
+ * "3" (the spec's "3" → Drop 3 case). */
+export function isSearchableQuery(q: string): boolean {
+  const t = q.trim();
+  return t.length >= MIN_QUERY_LENGTH || parseDropNumber(t) != null;
+}
+
 export function includesQuery(haystack: string | null | undefined, q: string): boolean {
   if (!haystack) return false;
   const needle = normalizeQuery(q);

@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import AddToDropButton from "./AddToDropButton";
 import FallbackImg from "./FallbackImg";
 import RoleName from "./RoleName";
+import { isSearchableQuery } from "@/lib/siteSearchMatch";
 import type { SearchArtist, SearchDrop, SearchPerson, SearchSong, SearchSpotifyTrack } from "@/lib/siteSearch";
 
 /**
@@ -27,7 +28,6 @@ import type { SearchArtist, SearchDrop, SearchPerson, SearchSong, SearchSpotifyT
  */
 
 const DEBOUNCE_MS = 220;
-const MIN_CHARS = 2;
 const PHONE_QUERY = "(max-width: 639px)";
 
 type SiteResults = { songs: SearchSong[]; artists: SearchArtist[]; people: SearchPerson[]; drops: SearchDrop[] };
@@ -91,7 +91,7 @@ export default function HeaderSearch() {
   const [active, setActive] = useState(-1);
 
   const trimmed = query.trim();
-  const hasQuery = trimmed.length >= MIN_CHARS;
+  const hasQuery = isSearchableQuery(trimmed);
   const siteReady = site !== null && resultsFor === trimmed;
 
   function resetResults() {
@@ -142,7 +142,7 @@ export default function HeaderSearch() {
     setOpen(true);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const q = value.trim();
-    if (q.length < MIN_CHARS) {
+    if (!isSearchableQuery(q)) {
       requestSeq.current++;
       resetResults();
       return;

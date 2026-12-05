@@ -3,7 +3,7 @@ import { getDefaultClub } from "@/lib/club";
 import { getOpenDrop } from "@/lib/room";
 import { getSessionMember } from "@/lib/memberSession";
 import { searchSite, searchSpotifyGroup } from "@/lib/siteSearch";
-import { MIN_QUERY_LENGTH } from "@/lib/siteSearchMatch";
+import { isSearchableQuery } from "@/lib/siteSearchMatch";
 
 /**
  * Site-wide header search (2026-12-04 — claude/search-spec.md).
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   const scope = scopeParam === "site" || scopeParam === "spotify" ? scopeParam : "all";
 
   const empty = { songs: [], artists: [], people: [], drops: [], spotify: [], canAdd: false };
-  if (q.length < MIN_QUERY_LENGTH) return NextResponse.json(empty);
+  if (!isSearchableQuery(q)) return NextResponse.json(empty);
 
   const club = await getDefaultClub();
   const [viewer, openDrop] = await Promise.all([getSessionMember(), getOpenDrop(club)]);
