@@ -5,6 +5,7 @@ import { drops, songs } from "@/db/schema";
 import { getSessionMember } from "@/lib/memberSession";
 import { getDefaultClub } from "@/lib/club";
 import { buildListenerPickPlaylist } from "@/lib/listenerPlaylist";
+import { LISTENER_PICKS_ENABLED, LISTENER_PICKS_OFF_MESSAGE } from "@/lib/features";
 
 /**
  * Curator-only, on-demand build of a published drop's Listener Pick
@@ -17,6 +18,9 @@ import { buildListenerPickPlaylist } from "@/lib/listenerPlaylist";
  * link fallback since there's nothing to paste here.
  */
 export async function POST(request: Request, { params }: { params: Promise<{ dropId: string }> }) {
+  if (!LISTENER_PICKS_ENABLED) {
+    return NextResponse.json({ error: LISTENER_PICKS_OFF_MESSAGE }, { status: 410 });
+  }
   const curator = await getSessionMember();
   if (!curator || !curator.isCurator) {
     return NextResponse.json({ error: "Not logged in" }, { status: 401 });

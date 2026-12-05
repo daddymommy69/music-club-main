@@ -13,6 +13,7 @@ import { formatDropMeta, formatScheduledDate } from "@/lib/format";
 import { siteUrl } from "@/lib/site";
 import { siteCopy } from "@/lib/copy";
 import { getSessionMember } from "@/lib/memberSession";
+import { LISTENER_PICKS_ENABLED } from "@/lib/features";
 
 // Drops change whenever curators ship a new one — never freeze this
 // at build time.
@@ -159,7 +160,13 @@ export async function ReleasesPageContent() {
         <h1 style={{ fontSize: 20, letterSpacing: "-0.02em", marginBottom: 12 }}>
           Every drop so far
           {dropList.length > 0 && (
-            <InfoTip text="Top 10 ↗ = that drop's subscriber-vote results are posted. ♫ Listener Pick = extra songs people added beyond the curator's picks." />
+            <InfoTip
+              text={
+                LISTENER_PICKS_ENABLED
+                  ? "Top 10 ↗ = that drop's subscriber-vote results are posted. ♫ Listener Pick = extra songs people added beyond the curator's picks."
+                  : "Top 10 ↗ = that drop's subscriber-vote results are posted."
+              }
+            />
           )}
         </h1>
 
@@ -220,7 +227,7 @@ export async function ReleasesPageContent() {
                     assumed). Only a count lives here — never auto-built,
                     never sent out, built whenever a curator wants from
                     the dedicated listener-picks page this links to. */}
-                {drop.listenerPickCount > 0 && (
+                {LISTENER_PICKS_ENABLED && drop.listenerPickCount > 0 && (
                   <Link href={`/drop/${drop.num}/listener-picks`} className="listener-pick-pill">
                     ♫ Listener Pick ({drop.listenerPickCount}) <NavArrowIcon size={11} />
                   </Link>

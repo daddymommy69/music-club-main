@@ -41,7 +41,7 @@ export default async function BrowsePage() {
         </h1>
         <p className="mut" style={{ fontSize: 12.5, lineHeight: 1.6, marginBottom: 20 }}>
           Every artist and song that&rsquo;s been featured here — search below to find a song on
-          Spotify{openDrop ? " and submit it as your pick for this cycle." : "."}
+          Spotify{openDrop && viewer?.isCurator ? " and add it to this cycle\u2019s drop." : "."}
         </p>
 
         <BrowseSearch isLoggedIn={!!viewer} isCurator={!!viewer?.isCurator} dropOpen={!!openDrop} />

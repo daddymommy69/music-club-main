@@ -5,6 +5,7 @@ import { getOpenDrop } from "@/lib/room";
 import { isValidMusicLink } from "@/lib/musicLink";
 import { withdrawListenerPick } from "@/lib/listenerPicks";
 import { resolveAndSubmitListenerPick } from "@/lib/songSubmission";
+import { LISTENER_PICKS_ENABLED, LISTENER_PICKS_OFF_MESSAGE } from "@/lib/features";
 
 /**
  * Submit-or-edit a Listener Pick for whatever drop is currently open.
@@ -25,6 +26,9 @@ import { resolveAndSubmitListenerPick } from "@/lib/songSubmission";
  * artist themselves rather than being blocked outright.
  */
 export async function POST(request: Request) {
+  if (!LISTENER_PICKS_ENABLED) {
+    return NextResponse.json({ error: LISTENER_PICKS_OFF_MESSAGE }, { status: 410 });
+  }
   const member = await requireMemberSession();
   if (!member) {
     return NextResponse.json({ error: "Not logged in" }, { status: 401 });
@@ -69,6 +73,9 @@ export async function POST(request: Request) {
 
 /** Withdraws the member's Listener Pick for the currently open drop. */
 export async function DELETE() {
+  if (!LISTENER_PICKS_ENABLED) {
+    return NextResponse.json({ error: LISTENER_PICKS_OFF_MESSAGE }, { status: 410 });
+  }
   const member = await requireMemberSession();
   if (!member) {
     return NextResponse.json({ error: "Not logged in" }, { status: 401 });

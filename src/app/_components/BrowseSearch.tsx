@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { artistHref, artistHrefForSpotifyResult } from "@/lib/artistLink";
 import PlayableArt from "./PlayableArt";
+import AddToDropButton from "./AddToDropButton";
+import { LISTENER_PICKS_ENABLED } from "@/lib/features";
 
 type SearchResultSite = {
   songId: number;
@@ -219,7 +221,7 @@ export default function BrowseSearch({
       )}
 
       {!loading && trimmedQuery && source === "spotify" && spotifyUnavailable && (
-        <ManualSubmit dropOpen={dropOpen} isLoggedIn={isLoggedIn} />
+        <ManualSubmit dropOpen={dropOpen} isLoggedIn={isLoggedIn} isCurator={isCurator} />
       )}
 
       {!loading && trimmedQuery && source === "spotify" && !spotifyUnavailable && spotifyResults && spotifyResults.length === 0 && (
@@ -245,7 +247,7 @@ export default function BrowseSearch({
       {!loading && trimmedQuery && source === "site" && siteResults && siteResults.length > 0 && (
         <div className="roster-list">
           {siteResults.map((r) => (
-            <SiteResultRow key={r.songId} result={r} />
+            <SiteResultRow key={r.songId} result={r} canAdd={isCurator && dropOpen} />
           ))}
         </div>
       )}
@@ -253,7 +255,7 @@ export default function BrowseSearch({
   );
 }
 
-function SiteResultRow({ result }: { result: SiteResult }) {
+function SiteResultRow({ result, canAdd }: { result: SiteResult; canAdd: boolean }) {
   return (
     <div className="roster-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -278,6 +280,9 @@ function SiteResultRow({ result }: { result: SiteResult }) {
             {result.rating.count > 0 && ` · ★ ${result.rating.average?.toFixed(1)}`} · drop {result.dropNum}
           </div>
         </div>
+        {/* Curator-only (2026-12-04): re-add a song that's already on
+            the site to the open drop, as a Curator Pick. */}
+        {canAdd && <AddToDropButton songId={result.songId} />}
       </div>
     </div>
   );
@@ -302,6 +307,10 @@ function SpotifyResultRow({
   // pick someone else already added, same "warn, don't block" duplicate
   // behavior CuratorToolsPanel's own search-and-add already uses.
   const [duplicate, setDuplicate] = useState<{ title: string | null; artist: string | null } | null>(null);
+  // Listener Picks are off (2026-12-04, src/lib/features.ts), so only a
+  // curator gets an Add button here. A curator's add always goes
+  // straight to the drop as a Curator Pick via /api/room/picks/spotify.
+  const canAdd = isCurator || LISTENER_PICKS_ENABLED;
 
   async function submitLoggedIn(force = false) {
     setMode("busy");
@@ -404,7 +413,7 @@ function SpotifyResultRow({
             </div>
           )}
         </div>
-        {dropOpen && mode === "idle" && (
+        {dropOpen && canAdd && mode === "idle" && (
           <button
             type="button"
             className="btn"
@@ -496,7 +505,15 @@ function SpotifyResultRow({
  * /submit always had, routed through the exact same endpoints. Only
  * ever shown under the Spotify tab — the This Site tab never touches
  * Spotify at all, so it has no equivalent "unavailable" state. */
-function ManualSubmit({ dropOpen, isLoggedIn }: { dropOpen: boolean; isLoggedIn: boolean }) {
+function ManualSubmit({
+  dropOpen,
+  isLoggedIn,
+  isCurator,
+}: {
+  dropOpen: boolean;
+  isLoggedIn: boolean;
+  isCurator: boolean;
+}) {
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
   const [artist, setArtist] = useState("");
@@ -506,6 +523,17 @@ function ManualSubmit({ dropOpen, isLoggedIn }: { dropOpen: boolean; isLoggedIn:
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicate, setDuplicate] = useState<{ title: string | null; artist: string | null } | null>(null);
+
+  // Listener Picks are off (2026-12-04): a regular member has nothing to
+  // submit here, so they just get the "search is down" note.
+  if (!isCurator && !LISTENER_PICKS_ENABLED) {
+    return (
+      <p className="mut" style={{ fontSize: 11.5 }}>
+        Spotify search isn&rsquo;t available right now — try again in a bit.
+      </p>
+    );
+  }
 
   if (!dropOpen) {
     return (
@@ -516,10 +544,44 @@ function ManualSubmit({ dropOpen, isLoggedIn }: { dropOpen: boolean; isLoggedIn:
     );
   }
 
+  // A curator's pasted link goes to the drop as a Curator Pick through the
+  // same paste-a-link route Curator tools uses. That route only reads
+  // title/artist from the link itself, so there's no manual-metadata step.
+  async function submitAsCurator(force: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/room/picks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ link, force }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong. Try again.");
+        return;
+      }
+      if (data.duplicate) {
+        setDuplicate(data.existing ?? {});
+        return;
+      }
+      setDuplicate(null);
+      setDone(true);
+    } catch {
+      setError("Something went wrong. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!link.trim()) {
       setError("Paste a Spotify or Apple Music link");
+      return;
+    }
+    if (isCurator) {
+      await submitAsCurator(false);
       return;
     }
     setBusy(true);
@@ -545,13 +607,17 @@ function ManualSubmit({ dropOpen, isLoggedIn }: { dropOpen: boolean; isLoggedIn:
   }
 
   if (done) {
-    return <p style={{ fontSize: 12.5, color: "var(--accent)" }}>✓ Submitted — thanks for the pick.</p>;
+    return (
+      <p style={{ fontSize: 12.5, color: "var(--accent)" }}>
+        {isCurator ? "✓ Added to this drop." : "✓ Submitted — thanks for the pick."}
+      </p>
+    );
   }
 
   return (
     <form onSubmit={submit} className="form">
       <p className="mut" style={{ fontSize: 11.5, lineHeight: 1.6 }}>
-        Spotify search isn&rsquo;t available right now — add your pick by hand instead.
+        Spotify search isn&rsquo;t available right now — paste a link instead.
       </p>
       {!isLoggedIn && (
         <>
@@ -585,6 +651,29 @@ function ManualSubmit({ dropOpen, isLoggedIn }: { dropOpen: boolean; isLoggedIn:
             <input value={artist} onChange={(e) => setArtist(e.target.value)} />
           </label>
         </>
+      )}
+      {duplicate && (
+        <div className="duplicate-notice gz-up">
+          <p style={{ fontSize: 12, lineHeight: 1.6 }}>
+            {duplicate.title && duplicate.artist
+              ? `"${duplicate.title}" by ${duplicate.artist} is already in for this drop.`
+              : "This is already in for this drop."}{" "}
+            Still want to add it?
+          </p>
+          <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn"
+              style={{ width: "auto", minHeight: 32, height: 32, padding: "0 12px", fontSize: 11.5 }}
+              onClick={() => submitAsCurator(true)}
+            >
+              Add it anyway
+            </button>
+            <button type="button" className="link-btn" onClick={() => setDuplicate(null)}>
+              Never mind
+            </button>
+          </div>
+        </div>
       )}
       {error && <p className="notice error">{error}</p>}
       <button type="submit" className="btn btn-primary" disabled={busy}>

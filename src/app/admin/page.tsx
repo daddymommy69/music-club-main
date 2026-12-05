@@ -5,6 +5,7 @@ import { getDefaultClub } from "@/lib/club";
 import { listPendingCurators } from "@/lib/members";
 import { listMemberRoster } from "@/lib/curatorAssignments";
 import AdminToolsPanel from "@/app/_components/AdminToolsPanel";
+import ListenerConversionCard from "@/app/_components/ListenerConversionCard";
 import { NavArrowIcon } from "@/app/_components/icons/ArrowIcons";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,11 @@ export default async function AdminToolsPage() {
           dropNums: p.dropNums,
         }))}
       />
+
+      {/* One-time cleanup for switching Listener Picks off (2026-12-04). */}
+      <div style={{ marginTop: 24 }}>
+        <ListenerConversionCard />
+      </div>
 
       <div style={{ marginTop: 24 }}>
         <Link href="/admin/copy" className="link-btn">

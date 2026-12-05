@@ -406,3 +406,69 @@ export async function uploadPlaylistCover(
     return false;
   }
 }
+
+/** Every track URI already in a playlist, in order (2026-12-04 Listener
+ * Pick conversion — see claude/next-build.md). Used so moving old
+ * Listener Picks into a shipped drop's playlist never adds a song twice.
+ * Ship-time auto-build already put every song on the drop into the
+ * playlist, Listener Picks included, so many will already be there.
+ *
+ * Reads both `item` and `track` on each entry: Spotify's February 2026
+ * API changes renamed playlist `/tracks` to `/items`, and this keeps
+ * working with either response shape. Returns null if any page fails, so
+ * the caller can skip that playlist instead of guessing. */
+export async function getPlaylistTrackUris(accessToken: string, playlistId: string): Promise<string[] | null> {
+  try {
+    const uris: string[] = [];
+    let url: string | null = `${API_BASE}/playlists/${playlistId}/items?limit=100`;
+    for (let page = 0; url && page < 20; page++) {
+      const res: Response = await fetch(url, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        items?: { item?: { uri?: string } | null; track?: { uri?: string } | null }[];
+        next?: string | null;
+      };
+      for (const entry of data.items ?? []) {
+        const uri = entry.item?.uri ?? entry.track?.uri;
+        if (uri) uris.push(uri);
+      }
+      url = data.next ?? null;
+    }
+    return uris;
+  } catch {
+    return null;
+  }
+}
+
+/** "Delete" a playlist the club account owns (2026-12-04). Spotify has no
+ * real delete, so this removes the playlist from the owner's library,
+ * the same thing Spotify's own app does when you delete one. Tries the
+ * February 2026 library endpoint (DELETE /me/library with the playlist's
+ * URI) first. If that's refused, it falls back to the older
+ * DELETE /playlists/{id}/followers. Never throws. */
+export async function removePlaylistFromLibrary(accessToken: string, playlistId: string): Promise<boolean> {
+  try {
+    const params = new URLSearchParams({ uris: `spotify:playlist:${playlistId}` });
+    const res = await fetch(`${API_BASE}/me/library?${params.toString()}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (res.ok) return true;
+  } catch {
+    // fall through to the legacy endpoint
+  }
+  try {
+    const res = await fetch(`${API_BASE}/playlists/${playlistId}/followers`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

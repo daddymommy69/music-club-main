@@ -9,6 +9,8 @@ import { NavArrowIcon } from "./icons/ArrowIcons";
 import { siteCopy } from "@/lib/copy";
 import RoleName from "./RoleName";
 import ListenerPickForm from "./ListenerPickForm";
+import { AddPick } from "./CuratorToolsPanel";
+import { LISTENER_PICKS_ENABLED } from "@/lib/features";
 import RateDropControl from "./RateDropControl";
 import DropTile from "./DropTile";
 import FallbackImg from "./FallbackImg";
@@ -111,18 +113,36 @@ export default function AccountBoard({
       <ProfileCard member={member} />
       <SpotifyConnectControl connected={member.spotifyConnected} />
 
-      <Section
-        label="This cycle's pick"
-        info="submit one song for whichever drop is currently open — first submission locks in, no changes after."
-      >
-        {openDrop ? (
-          <ListenerPickForm openDrop={openDrop} initialPick={listenerPick} />
-        ) : (
-          <p className="mut" style={{ fontSize: 12.5 }}>
-            {siteCopy.noOpenDropText}
-          </p>
-        )}
-      </Section>
+      {/* 2026-12-04: Listener Picks are off (src/lib/features.ts). A
+          curator gets the same Spotify search-and-add as Curator tools,
+          straight onto the open drop. A regular member gets no box at all.
+          The old Listener Pick form is still here behind the flag. */}
+      {member.isCurator ? (
+        <Section label="Add to this drop" info="search Spotify and add songs straight to the drop that's open now.">
+          {openDrop ? (
+            <AddPick hasOpenDrop onAdded={() => router.refresh()} />
+          ) : (
+            <p className="mut" style={{ fontSize: 12.5 }}>
+              {siteCopy.noOpenDropText}
+            </p>
+          )}
+        </Section>
+      ) : (
+        LISTENER_PICKS_ENABLED && (
+          <Section
+            label="This cycle's pick"
+            info="submit one song for whichever drop is currently open — first submission locks in, no changes after."
+          >
+            {openDrop ? (
+              <ListenerPickForm openDrop={openDrop} initialPick={listenerPick} />
+            ) : (
+              <p className="mut" style={{ fontSize: 12.5 }}>
+                {siteCopy.noOpenDropText}
+              </p>
+            )}
+          </Section>
+        )
+      )}
 
       <Section label="Your picks, all time">
         <SubmissionHistory rows={submissionHistory} />

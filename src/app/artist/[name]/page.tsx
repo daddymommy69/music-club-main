@@ -4,9 +4,11 @@ import SiteHeader from "@/app/_components/SiteHeader";
 import RoleName from "@/app/_components/RoleName";
 import FallbackImg from "@/app/_components/FallbackImg";
 import PlayableArt from "@/app/_components/PlayableArt";
+import AddToDropButton from "@/app/_components/AddToDropButton";
 import { PlayQueue } from "@/app/_components/NowPlayingProvider";
 import { getDefaultClub } from "@/lib/club";
 import { getSessionMember } from "@/lib/memberSession";
+import { getOpenDrop } from "@/lib/room";
 import { getArtistPageData, getArtistFallbackData, type ArtistPageData } from "@/lib/artists";
 import { normalizeArtistName } from "@/lib/normalize";
 import { userHref } from "@/lib/userHref";
@@ -53,9 +55,11 @@ export default async function ArtistPage({
   const club = await getDefaultClub();
   const viewer = await getSessionMember();
   const artist = await getArtistPageData(club, normalizedName, viewer?.id ?? null);
+  // Curator-only "Add" per song (2026-12-04), shown only while a drop is open.
+  const canAddToDrop = !!viewer?.isCurator && !!(await getOpenDrop(club));
 
   if (artist) {
-    return <ArtistPageBody artist={artist} notFeatured={false} />;
+    return <ArtistPageBody artist={artist} notFeatured={false} canAddToDrop={canAddToDrop} />;
   }
 
   const fallback = await getArtistFallbackData(club, normalizedName, nameHint ?? normalizedName, sid ?? null);
@@ -69,7 +73,15 @@ export default async function ArtistPage({
   );
 }
 
-function ArtistPageBody({ artist, notFeatured }: { artist: ArtistPageData; notFeatured: boolean }) {
+function ArtistPageBody({
+  artist,
+  notFeatured,
+  canAddToDrop = false,
+}: {
+  artist: ArtistPageData;
+  notFeatured: boolean;
+  canAddToDrop?: boolean;
+}) {
   return (
     <>
       <SiteHeader />
@@ -176,6 +188,7 @@ function ArtistPageBody({ artist, notFeatured }: { artist: ArtistPageData; notFe
                     </div>
                   )}
                 </div>
+                {canAddToDrop && <AddToDropButton songId={song.songId} />}
               </div>
             </div>
           ))}

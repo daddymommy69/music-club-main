@@ -5,6 +5,7 @@ import { setMemberSession } from "@/lib/memberSession";
 import { getOpenDrop } from "@/lib/room";
 import { isValidMusicLink } from "@/lib/musicLink";
 import { resolveAndSubmitListenerPick } from "@/lib/songSubmission";
+import { LISTENER_PICKS_ENABLED, LISTENER_PICKS_OFF_MESSAGE } from "@/lib/features";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -37,6 +38,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  *     emailed code instead, which actually proves who's asking.
  */
 export async function POST(request: Request) {
+  // Every /submit pick is a Listener Pick, so this whole route is off
+  // while Listener Picks are (2026-12-04, src/lib/features.ts).
+  if (!LISTENER_PICKS_ENABLED) {
+    return NextResponse.json({ error: LISTENER_PICKS_OFF_MESSAGE }, { status: 410 });
+  }
   const body = await request.json().catch(() => null);
   const parsed = body as
     | { name?: string; email?: string; link?: string; title?: string; artist?: string; artworkUrl?: string }

@@ -3,9 +3,14 @@ import { notFound } from "next/navigation";
 import SiteHeader from "@/app/_components/SiteHeader";
 import RoleName from "@/app/_components/RoleName";
 import PlayableArt from "@/app/_components/PlayableArt";
+import AddToDropButton from "@/app/_components/AddToDropButton";
 import { PlayQueue } from "@/app/_components/NowPlayingProvider";
 import { artistHref } from "@/lib/artistLink";
 import { getUserProfileData } from "@/lib/userProfile";
+import { getSessionMember } from "@/lib/memberSession";
+import { getDefaultClub } from "@/lib/club";
+import { getOpenDrop } from "@/lib/room";
+import { LISTENER_PICKS_ENABLED } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +29,10 @@ export default async function UserProfilePage({ params }: { params: Promise<{ sl
   const { slug } = await params;
   const profile = await getUserProfileData(decodeURIComponent(slug));
   if (!profile) notFound();
+
+  // Curator-only "Add" per song (2026-12-04), shown only while a drop is open.
+  const viewer = await getSessionMember();
+  const canAddToDrop = !!viewer?.isCurator && !!(await getOpenDrop(await getDefaultClub()));
 
   return (
     <>
@@ -102,9 +111,10 @@ export default async function UserProfilePage({ params }: { params: Promise<{ sl
                         </div>
                         <div className="mut" style={{ fontSize: 10.5 }}>
                           <Link href={artistHref(song.artist)}>{song.artist}</Link>
-                          {song.pickType === "listener" && " · listener pick"}
+                          {LISTENER_PICKS_ENABLED && song.pickType === "listener" && " · listener pick"}
                         </div>
                       </div>
+                      {canAddToDrop && <AddToDropButton songId={song.songId} />}
                     </div>
                   </div>
                 ))}

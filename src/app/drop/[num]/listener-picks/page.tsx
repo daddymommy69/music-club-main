@@ -9,6 +9,7 @@ import { getDefaultClub } from "@/lib/club";
 import { getListenerPicksForDrop } from "@/lib/archive";
 import { getSessionMember } from "@/lib/memberSession";
 import { formatDropMonth } from "@/lib/format";
+import { LISTENER_PICKS_ENABLED } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,8 @@ export default async function ListenerPicksPage({
 }: {
   params: Promise<{ num: string }>;
 }) {
+  // Hidden while Listener Picks are off (2026-12-04, src/lib/features.ts).
+  if (!LISTENER_PICKS_ENABLED) notFound();
   const { num } = await params;
   const club = await getDefaultClub();
   const picks = await getListenerPicksForDrop(club.id, Number(num));

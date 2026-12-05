@@ -1339,7 +1339,9 @@ function AddSongsCard({
   );
 }
 
-function AddPick({ hasOpenDrop, onAdded }: { hasOpenDrop: boolean; onAdded: () => void }) {
+// Exported (2026-12-04) so Account's "Add to this drop" box can reuse
+// the exact same search-and-add a curator gets in Curator tools.
+export function AddPick({ hasOpenDrop, onAdded }: { hasOpenDrop: boolean; onAdded: () => void }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
