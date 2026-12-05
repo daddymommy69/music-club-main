@@ -4,6 +4,7 @@ import { getSessionMember } from "@/lib/memberSession";
 import { getDefaultClub } from "@/lib/club";
 import { getOpenDrop } from "@/lib/room";
 import NavLinks, { type NavItem } from "./NavLinks";
+import HeaderSearch from "./HeaderSearch";
 
 // "/" is the real home now (2026-10-18, see src/app/page.tsx — it
 // renders ReleasesPageContent directly rather than redirecting), so the
@@ -59,7 +60,7 @@ export default async function SiteHeader() {
 
   return (
     <header style={{ padding: "28px 0 0" }}>
-      <div className="col" style={{ padding: 0 }}>
+      <div className="col site-header-col" style={{ padding: 0 }}>
         {/* Clickable (2026-10-07 — see claude/next-build.md): the
             founder's own "it should link back to releases from
             everywhere" ask. Points at "/" now (2026-10-19 fix, see
@@ -67,9 +68,14 @@ export default async function SiteHeader() {
         <Link href="/" className="wordmark">
           project music club
         </Link>
-        <p className="mut" style={{ fontSize: 11.5, marginTop: 4 }}>
+        <p className="mut site-tagline" style={{ fontSize: 11.5, marginTop: 4 }}>
           {siteCopy.tagline}
         </p>
+        {/* Site-wide search (2026-12-04 — claude/search-spec.md). Between
+            the tagline and the nav on desktop; collapses to an icon
+            beside the wordmark on phones. Curator Add is decided by
+            /api/search's canAdd, so no props needed here. */}
+        <HeaderSearch />
         <NavLinks items={items} />
       </div>
     </header>
