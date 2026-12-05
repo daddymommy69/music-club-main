@@ -10,7 +10,7 @@ export default function LogoutButton() {
       className="link-btn"
       onClick={async () => {
         await fetch("/api/curators/logout", { method: "POST" });
-        router.push("/curators");
+        router.push("/account");
         router.refresh();
       }}
     >

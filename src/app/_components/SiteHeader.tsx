@@ -36,7 +36,7 @@ const BASE_NAV_ITEMS: NavItem[] = [
  * styling actually needs the pathname, so that part alone stays a
  * small client component (NavLinks) underneath this.
  */
-export default async function SiteHeader() {
+export default async function SiteHeader({ initialQuery = "" }: { initialQuery?: string } = {}) {
   const member = await getSessionMember();
 
   let items = BASE_NAV_ITEMS;
@@ -60,7 +60,7 @@ export default async function SiteHeader() {
 
   return (
     <header style={{ padding: "28px 0 0" }}>
-      <div className="col site-header-col" style={{ padding: 0 }}>
+      <div className="col site-header-col">
         {/* Clickable (2026-10-07 — see claude/next-build.md): the
             founder's own "it should link back to releases from
             everywhere" ask. Points at "/" now (2026-10-19 fix, see
@@ -71,12 +71,14 @@ export default async function SiteHeader() {
         <p className="mut site-tagline" style={{ fontSize: 11.5, marginTop: 4 }}>
           {siteCopy.tagline}
         </p>
-        {/* Site-wide search (2026-12-04 — claude/search-spec.md). Between
-            the tagline and the nav on desktop; collapses to an icon
-            beside the wordmark on phones. Curator Add is decided by
-            /api/search's canAdd, so no props needed here. */}
-        <HeaderSearch />
         <NavLinks items={items} />
+        {/* Site-wide search (2026-12-04 — claude/search-spec.md), under
+            the tabs since 2026-12-05 (founder's call). The divider line
+            sits under the search now, not under the tabs. On phones the
+            bar opens full-screen search. Curator Add is decided by
+            /api/search's canAdd. initialQuery pre-fills it on
+            /browse?q=; keyed so a new query remounts it. */}
+        <HeaderSearch key={initialQuery} initialQuery={initialQuery} />
       </div>
     </header>
   );

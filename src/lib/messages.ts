@@ -58,7 +58,7 @@ export function welcomeEmailHtml(currentDrop: { num: number; title: string | nul
  * can't use this (the curator-login route 400s for an email with no
  * member yet — see /api/curators/lookup's own comment). */
 function curatorLoginUrl() {
-  return siteUrl("/curators");
+  return siteUrl("/account");
 }
 
 /** Sent once, right when a member is granted curator status — either

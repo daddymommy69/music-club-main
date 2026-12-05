@@ -13,7 +13,7 @@ const STATE_COOKIE = "gz_spotify_state";
 export async function GET(request: Request) {
   const curator = await getSessionMember();
   if (!curator || !curator.isCurator) {
-    return NextResponse.redirect(new URL("/curators", request.url));
+    return NextResponse.redirect(new URL("/account", request.url));
   }
 
   const url = new URL(request.url);

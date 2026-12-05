@@ -1,18 +1,16 @@
 import Link from "next/link";
 import SiteHeader from "@/app/_components/SiteHeader";
-import BrowseSearch from "@/app/_components/BrowseSearch";
-import FallbackImg from "@/app/_components/FallbackImg";
+import BrowseResults, { ArtistTile } from "@/app/_components/BrowseResults";
 import PlayableArt from "@/app/_components/PlayableArt";
 import { PlayQueue } from "@/app/_components/NowPlayingProvider";
 import { getDefaultClub } from "@/lib/club";
 import { getOpenDrop } from "@/lib/room";
 import { getSessionMember } from "@/lib/memberSession";
 import { getBrowseDirectory } from "@/lib/browse";
-import { getOrFetchArtistPhoto } from "@/lib/artists";
+import { isSearchableQuery } from "@/lib/siteSearchMatch";
 import { artistHref } from "@/lib/artistLink";
 import { userHref } from "@/lib/userHref";
 import RoleName from "@/app/_components/RoleName";
-import type { Club } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -20,19 +18,22 @@ export const dynamic = "force-dynamic";
  * /browse (2026-10-07 — replaces /submit, see claude/next-build.md).
  * Default view is a plain directory of every artist and song that's
  * actually been featured on the site, open to logged-out visitors, no
- * typing required. The one search bar (BrowseSearch) is a separate
- * thing layered on top — live Spotify search, with a "submit as my
- * pick" action that only shows up when a drop is currently open.
+ * typing required. With ?q= it shows full search results on top
+ * (BrowseResults, 2026-12-05) and keeps the directory below. Browse's
+ * old search box (BrowseSearch.tsx) is no longer rendered; the header
+ * search is the one search bar on the site.
  */
 export default async function BrowsePage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  // ?q= pre-fills the search box (2026-12-04 — the header search's
-  // "See all results on Browse" link).
+  // ?q= shows full search results (2026-12-05 — the header search's
+  // "See all results on Browse" link lands here). Browse's own search
+  // box is gone; the header bar is the one search on the site.
   const rawQ = (await searchParams).q;
   const initialQuery = (Array.isArray(rawQ) ? rawQ[0] : rawQ)?.trim().slice(0, 100) ?? "";
+  const searching = isSearchableQuery(initialQuery);
   const club = await getDefaultClub();
   const [openDrop, viewer, directory] = await Promise.all([
     getOpenDrop(club),
@@ -42,23 +43,29 @@ export default async function BrowsePage({
 
   return (
     <>
-      <SiteHeader />
+      <SiteHeader initialQuery={initialQuery} />
       <main className="col page gz-up">
-        <h1 style={{ fontSize: 19, letterSpacing: "-0.02em", marginBottom: 8 }}>
-          Browse music
-        </h1>
-        <p className="mut" style={{ fontSize: 12.5, lineHeight: 1.6, marginBottom: 20 }}>
-          Every artist and song that&rsquo;s been featured here — search below to find a song on
-          Spotify{openDrop && viewer?.isCurator ? " and add it to this cycle\u2019s drop." : "."}
-        </p>
-
-        <BrowseSearch
-          key={initialQuery}
-          isLoggedIn={!!viewer}
-          isCurator={!!viewer?.isCurator}
-          dropOpen={!!openDrop}
-          initialQuery={initialQuery}
-        />
+        {searching ? (
+          <>
+            <BrowseResults
+              club={club}
+              q={initialQuery}
+              openDrop={openDrop}
+              canAdd={!!viewer?.isCurator && viewer.clubId === club.id && !!openDrop}
+            />
+            <h2 style={{ fontSize: 15, letterSpacing: "-0.01em", margin: "44px 0 0", paddingTop: 18, borderTop: "1px solid var(--ln)" }}>
+              Browse everything
+            </h2>
+          </>
+        ) : (
+          <>
+            <h1 style={{ fontSize: 19, letterSpacing: "-0.02em", marginBottom: 8 }}>Browse music</h1>
+            <p className="mut" style={{ fontSize: 12.5, lineHeight: 1.6, marginBottom: 4 }}>
+              Every artist, song and user featured here. Use the search bar up top to find anything, including
+              songs on Spotify{openDrop && viewer?.isCurator ? " you can add to this cycle\u2019s drop." : "."}
+            </p>
+          </>
+        )}
 
         <div className="label" style={{ margin: "32px 0 12px" }}>
           Artists
@@ -155,35 +162,5 @@ export default async function BrowsePage({
         )}
       </main>
     </>
-  );
-}
-
-async function ArtistTile({
-  club,
-  artist,
-}: {
-  club: Club;
-  artist: { normalizedName: string; displayName: string; dropCount: number };
-}) {
-  const photoUrl = await getOrFetchArtistPhoto(club, artist.normalizedName, artist.displayName);
-
-  return (
-    <div className="drop-card-wrap">
-      <Link href={artistHref(artist.displayName)} className="drop-card">
-        <div className="song-tile">
-          {photoUrl ? (
-            <FallbackImg src={photoUrl} className="" fallbackClassName="song-tile-empty" />
-          ) : (
-            <div className="song-tile-empty" aria-hidden="true" />
-          )}
-        </div>
-        <div className="info">
-          <div className="title">{artist.displayName}</div>
-          <div className="meta">
-            {artist.dropCount} drop{artist.dropCount === 1 ? "" : "s"}
-          </div>
-        </div>
-      </Link>
-    </div>
   );
 }

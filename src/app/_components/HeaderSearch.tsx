@@ -13,9 +13,10 @@ import type { SearchArtist, SearchDrop, SearchPerson, SearchSong, SearchSpotifyT
  * Site-wide header search (2026-12-04 — claude/search-spec.md, mockup
  * on the Design canvas "Music Club site-wide search").
  *
- * Desktop: a 44px bar under the tagline with a dropdown of grouped
- * results as you type. Phone (<640px): a 44px icon next to the wordmark
- * that opens search over the whole page, with Cancel.
+ * Desktop: a 44px bar under the tabs with a dropdown of grouped
+ * results as you type. Phone (<640px): the same full-width bar under
+ * the tabs, which opens search over the whole page, with Cancel
+ * (2026-12-05: moved under the tabs, phone icon → full bar).
  *
  * Results come from /api/search, as two parallel requests (site, then
  * Spotify) so site results never wait on Spotify. `/` or Cmd/Ctrl+K
@@ -68,7 +69,7 @@ function Art({ src, round }: { src: string | null; round?: boolean }) {
   return <FallbackImg src={src} className={cls} fallbackClassName={`${cls} hs-art-ph`} />;
 }
 
-export default function HeaderSearch() {
+export default function HeaderSearch({ initialQuery = "" }: { initialQuery?: string }) {
   const router = useRouter();
   const baseId = useId();
   const listboxId = `${baseId}-listbox`;
@@ -81,7 +82,7 @@ export default function HeaderSearch() {
   const requestSeq = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [open, setOpen] = useState(false);
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [site, setSite] = useState<SiteResults | null>(null);
@@ -171,9 +172,16 @@ export default function HeaderSearch() {
     desktopInputRef.current?.blur();
   }
 
+  // A pre-filled query (Browse's ?q=) has no results loaded yet; fetch
+  // them the first time search is opened.
+  function ensureResults() {
+    if (hasQuery && resultsFor !== trimmed && site === null) runSearch(trimmed);
+  }
+
   function openPhone() {
     setPhoneOpen(true);
     setOpen(true);
+    ensureResults();
     document.body.style.overflow = "hidden";
   }
 
@@ -184,6 +192,7 @@ export default function HeaderSearch() {
       desktopInputRef.current?.focus();
       desktopInputRef.current?.select();
       setOpen(true);
+      ensureResults();
     }
   }
 
@@ -511,7 +520,10 @@ export default function HeaderSearch() {
             ref={desktopInputRef}
             className="hs-input"
             placeholder="Search songs, artists, people, drops…"
-            onFocus={() => setOpen(true)}
+            onFocus={() => {
+              setOpen(true);
+              ensureResults();
+            }}
           />
           {query ? (
             <button
@@ -534,9 +546,14 @@ export default function HeaderSearch() {
         {showResults && !phoneOpen && <div className="hs-dropdown">{results}</div>}
       </div>
 
-      {/* Phone: icon next to the wordmark → full-screen search */}
-      <button type="button" className="hs-trigger" aria-label="Open search" onClick={openPhone}>
-        <SearchIcon size={18} />
+      {/* Phone: full-width bar under the tabs → full-screen search */}
+      <button type="button" className="hs-bar hs-trigger" aria-label="Open search" onClick={openPhone}>
+        <span className="hs-bar-icon">
+          <SearchIcon />
+        </span>
+        <span className={query ? "hs-trigger-text hs-trigger-filled" : "hs-trigger-text"}>
+          {query || "Search songs, artists, people, drops…"}
+        </span>
       </button>
 
       {phoneOpen && (

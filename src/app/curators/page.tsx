@@ -1,19 +1,11 @@
-import Link from "next/link";
-import CuratorLogin from "@/app/_components/CuratorLogin";
+import { redirect } from "next/navigation";
 
-// The curator page stands apart from the public nav (design-handoff.md:
-// "the curator page can stand apart since it's gated"), so this doesn't
-// use SiteHeader.
+/**
+ * Old standalone "Curator login" page (2026-12-05): login lives on
+ * /account now (same email + code flow), so this just forwards there.
+ * Kept as a redirect, not deleted, so old links and emails still land
+ * somewhere useful.
+ */
 export default function CuratorsPage() {
-  return (
-    <main className="col page">
-      <Link href="/releases" className="wordmark" style={{ display: "block", marginBottom: 4 }}>
-        project music club
-      </Link>
-      <p className="mut" style={{ fontSize: 11.5, marginBottom: 28 }}>
-        Curator login
-      </p>
-      <CuratorLogin />
-    </main>
-  );
+  redirect("/account");
 }

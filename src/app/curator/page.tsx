@@ -156,13 +156,13 @@ export const dynamic = "force-dynamic";
  * /curator (2026-10-23 "curator tools revamp" — founder's own ask,
  * replacing the old buried Account → Curator-tools sub-tab entirely, see
  * claude/next-build.md). Gated the same way /settings already is: no
- * session, or a session that isn't a curator, bounces to /curators —
+ * session, or a session that isn't a curator, bounces to /account (login) —
  * there's nothing to show a non-curator here, not even a read-only
  * peek, same as before.
  */
 export default async function CuratorPage() {
   const member = await getSessionMember();
-  if (!member || !member.isCurator) redirect("/curators");
+  if (!member || !member.isCurator) redirect("/account");
 
   const club = await getDefaultClub();
   const openDrop = await getOpenDrop(club);
