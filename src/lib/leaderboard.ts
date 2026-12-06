@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { songs, drops, members } from "@/db/schema";
+import { publicSongFilter } from "./publicSongs";
 
 /**
  * Cross-drop leaderboard (2026-10 "next build" decision — see
@@ -43,7 +44,7 @@ export async function getLeaderboard(clubId: number): Promise<LeaderboardRow[]> 
     })
     .from(songs)
     .innerJoin(drops, eq(songs.dropId, drops.id))
-    .where(and(eq(drops.clubId, clubId), isNotNull(drops.publishedAt)));
+    .where(and(eq(drops.clubId, clubId), isNotNull(drops.publishedAt), publicSongFilter()));
 
   const countByMemberId = new Map<number, number>();
   for (const row of rows) {

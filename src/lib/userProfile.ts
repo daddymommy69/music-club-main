@@ -3,6 +3,7 @@ import { getDb } from "@/db/client";
 import { songs, drops, curatorNotes, songNotes, members } from "@/db/schema";
 import { getLikeCounts } from "./songLikes";
 import { getSongRatingSummaries, type SongRatingSummary } from "./songRatings";
+import { publicSongFilter } from "./publicSongs";
 
 /**
  * Public "user" profile pages (/u/[slug], 2026-10-19 — founder's own
@@ -85,6 +86,7 @@ export async function getUserProfileData(slug: string): Promise<UserProfileData 
     .where(
       and(
         isNotNull(drops.publishedAt),
+        publicSongFilter(),
         or(
           and(eq(songs.pickType, "curator"), eq(songs.curatorId, member.id)),
           and(eq(songs.pickType, "listener"), eq(songs.submittedByMemberId, member.id))
@@ -207,7 +209,7 @@ export async function getAllUsersDirectory(clubId: number): Promise<UserDirector
       })
       .from(songs)
       .innerJoin(drops, eq(songs.dropId, drops.id))
-      .where(and(eq(drops.clubId, clubId), isNotNull(drops.publishedAt))),
+      .where(and(eq(drops.clubId, clubId), isNotNull(drops.publishedAt), publicSongFilter())),
   ]);
 
   const songCountByMemberId = new Map<number, number>();

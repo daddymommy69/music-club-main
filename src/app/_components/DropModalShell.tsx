@@ -12,7 +12,7 @@ import { useRouter } from "next/navigation";
  * client-side push that opened the intercepted route, and the actual
  * back button does the same thing natively.
  */
-export default function DropModalShell({ children }: { children: React.ReactNode }) {
+export default function DropModalShell({ children, title }: { children: React.ReactNode; title?: string }) {
   const router = useRouter();
 
   const close = useCallback(() => {
@@ -30,6 +30,17 @@ export default function DropModalShell({ children }: { children: React.ReactNode
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [close]);
+
+  // A drop opened as a pop-up keeps the page underneath's tab title
+  // ("Releases") unless set here (2026-12-06 QA sweep). Put back on close.
+  useEffect(() => {
+    if (!title) return;
+    const previous = document.title;
+    document.title = title;
+    return () => {
+      document.title = previous;
+    };
+  }, [title]);
 
   return (
     <div

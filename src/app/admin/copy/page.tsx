@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSessionMember } from "@/lib/memberSession";
@@ -5,6 +6,8 @@ import { siteCopy } from "@/lib/copy";
 import CopyEditorForm from "@/app/_components/CopyEditorForm";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Site copy" };
 
 /**
  * Admin-only site copy editor (2026-10-18 — founder's own ask: a place

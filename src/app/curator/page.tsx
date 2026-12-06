@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import SiteHeader from "@/app/_components/SiteHeader";
 import CuratorToolsPanel, { type CuratorToolsPanelProps } from "@/app/_components/CuratorToolsPanel";
@@ -152,6 +153,8 @@ async function getCuratorToolsProps(
 }
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Curator" };
 
 /**
  * /curator (2026-10-23 "curator tools revamp" — founder's own ask,

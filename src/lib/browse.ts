@@ -5,6 +5,7 @@ import { normalizeArtistName } from "./normalize";
 import { getLikeCounts } from "./songLikes";
 import { getSongRatingSummary, getSongRatingSummaries, type SongRatingSummary } from "./songRatings";
 import { getAllUsersDirectory, type UserDirectoryEntry } from "./userProfile";
+import { publicSongFilter } from "./publicSongs";
 
 /**
  * /browse (2026-10-07 — see claude/next-build.md): replaces /submit.
@@ -62,7 +63,7 @@ export async function getBrowseDirectory(clubId: number): Promise<BrowseDirector
     })
     .from(songs)
     .innerJoin(drops, eq(songs.dropId, drops.id))
-    .where(and(eq(drops.clubId, clubId), isNotNull(drops.publishedAt)))
+    .where(and(eq(drops.clubId, clubId), isNotNull(drops.publishedAt), publicSongFilter()))
     .orderBy(desc(drops.num), songs.position);
 
   const artistsByKey = new Map<string, { displayName: string; dropIds: Set<number>; songCount: number }>();
@@ -122,6 +123,7 @@ export async function getSongSiteStats(club: Club, title: string, artist: string
       and(
         eq(drops.clubId, club.id),
         isNotNull(drops.publishedAt),
+        publicSongFilter(),
         sql`lower(trim(${songs.title})) = ${normTitle}`,
         sql`lower(trim(${songs.artist})) = ${normArtist}`
       )
@@ -175,6 +177,7 @@ export async function searchSiteSongs(clubId: number, query: string, limit = 12)
       and(
         eq(drops.clubId, clubId),
         isNotNull(drops.publishedAt),
+        publicSongFilter(),
         or(sql`lower(${songs.title}) LIKE ${like}`, sql`lower(${songs.artist}) LIKE ${like}`)
       )
     )

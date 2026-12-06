@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import SiteHeader from "@/app/_components/SiteHeader";
 import AccountAuth from "@/app/_components/AccountAuth";
 import AccountBoard from "@/app/_components/AccountBoard";
@@ -15,6 +16,8 @@ import { getMemberDropRatings } from "@/lib/ratings";
 const LIKED_SONGS_LIMIT = 20;
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Your account" };
 
 // A stand-in for the real `member` row AccountBoard expects, used only
 // for the logged-out render below — id 0 never matches a real member,

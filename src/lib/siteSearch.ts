@@ -18,6 +18,7 @@ import {
   pickPeople,
   type MatchedSongRow,
 } from "./siteSearchMatch";
+import { publicSongFilter } from "./publicSongs";
 
 /**
  * Site-wide header search (2026-12-04 — claude/search-spec.md). One
@@ -144,6 +145,7 @@ export async function searchSite(
         and(
           eq(drops.clubId, club.id),
           isNotNull(drops.publishedAt),
+          publicSongFilter(),
           or(sql`lower(${songs.title}) LIKE ${like}`, sql`lower(${songs.artist}) LIKE ${like}`)
         )
       )
@@ -203,7 +205,7 @@ export async function searchSite(
     ? await db
         .select({ dropId: songs.dropId, artworkUrl: songs.artworkUrl })
         .from(songs)
-        .where(inArray(songs.dropId, dropMatches.map((d) => d.dropId)))
+        .where(and(inArray(songs.dropId, dropMatches.map((d) => d.dropId)), publicSongFilter()))
         .orderBy(asc(songs.position), asc(songs.createdAt))
     : [];
   const coversByDrop = new Map<number, (string | null)[]>();
@@ -231,6 +233,29 @@ export async function searchSite(
   return { songs: songsOut, artists, people, drops: dropsOut };
 }
 
+/** Published, publicly shown songs that match any of these Spotify
+ * URIs or titles: the songs a Spotify result would duplicate. */
+async function getPublishedMatches(
+  club: Club,
+  uris: string[],
+  lowerTitles: string[]
+): Promise<{ title: string; artist: string; spotifyUri: string | null }[]> {
+  if (uris.length === 0) return [];
+  const db = getDb();
+  return db
+    .select({ title: songs.title, artist: songs.artist, spotifyUri: songs.spotifyUri })
+    .from(songs)
+    .innerJoin(drops, eq(songs.dropId, drops.id))
+    .where(
+      and(
+        eq(drops.clubId, club.id),
+        isNotNull(drops.publishedAt),
+        publicSongFilter(),
+        or(inArray(songs.spotifyUri, uris), inArray(sql`lower(trim(${songs.title}))`, lowerTitles))
+      )
+    );
+}
+
 /** null = Spotify isn't connected or didn't answer; the client just
  * leaves the group out. */
 export async function searchSpotifyGroup(
@@ -242,10 +267,26 @@ export async function searchSpotifyGroup(
 ): Promise<SearchSpotifyTrack[] | null> {
   const token = await getSpotifyAccessToken(club).catch(() => null);
   if (!token) return null;
-  const [tracks, openDropKeys] = await Promise.all([
-    searchSpotifyTracks(token, q, limit),
+  // Ask for a few extra so dropping songs already on the site
+  // (2026-12-06 QA sweep: "Sei Luv" showed under both Songs on the site
+  // and From Spotify) still leaves a full list.
+  const [fetched, openDropKeys] = await Promise.all([
+    searchSpotifyTracks(token, q, limit + 5),
     canAdd ? getOpenDropSongKeys(openDrop) : Promise.resolve([]),
   ]);
+  const onSite = await getPublishedMatches(
+    club,
+    fetched.map((t) => `spotify:track:${t.id}`),
+    fetched.map((t) => t.title.trim().toLowerCase())
+  );
+  const tracks = fetched
+    .filter(
+      (t) =>
+        !onSite.some(
+          (s) => s.spotifyUri === `spotify:track:${t.id}` || sameSongByTitleArtist(s.title, s.artist, t.title, t.artist)
+        )
+    )
+    .slice(0, limit);
   return tracks.map((t) => ({
     id: t.id,
     title: t.title,
