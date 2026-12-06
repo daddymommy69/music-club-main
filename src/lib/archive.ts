@@ -9,6 +9,7 @@ import { getDropRatingSummary } from "./ratings";
 import { getSongRatingSummaries, type SongRatingSummary } from "./songRatings";
 import { getDropLikeCounts } from "./dropLikes";
 import { getArtworkTrims } from "./artworkTrim";
+import { publicSongFilter } from "./publicSongs";
 
 // Aliased so a Listener Pick's submittedByMemberId -> members join
 // (for its public listenerCredit name) can't collide with the
@@ -86,7 +87,7 @@ export async function getPublishedDrops(clubId: number): Promise<ArchiveDropSumm
         pickType: songs.pickType,
       })
       .from(songs)
-      .where(inArray(songs.dropId, dropIds))
+      .where(and(inArray(songs.dropId, dropIds), publicSongFilter()))
       .orderBy(asc(songs.position)),
     db
       .select({ dropId: top10Entries.dropId })

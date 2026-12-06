@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import SiteHeader from "@/app/_components/SiteHeader";
 import BrowseResults, { ArtistTile } from "@/app/_components/BrowseResults";
@@ -13,6 +14,8 @@ import { userHref } from "@/lib/userHref";
 import RoleName from "@/app/_components/RoleName";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Browse" };
 
 /**
  * /browse (2026-10-07 — replaces /submit, see claude/next-build.md).

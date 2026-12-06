@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSessionMember } from "@/lib/memberSession";
@@ -9,6 +10,8 @@ import ListenerConversionCard from "@/app/_components/ListenerConversionCard";
 import { NavArrowIcon } from "@/app/_components/icons/ArrowIcons";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Admin" };
 
 /**
  * Admin Tools hub (2026-11-03 "scoped curator terms" round — see

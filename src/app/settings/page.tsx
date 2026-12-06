@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { getSessionMember } from "@/lib/memberSession";
@@ -7,6 +8,8 @@ import LogoutButton from "@/app/_components/LogoutButton";
 import SettingsBoard from "@/app/_components/SettingsBoard";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Settings" };
 
 // #/settings (design-handoff.md §9): club rename, the cycle picker, and
 // the join code. Curator-gated, same as the curator workspace embedded

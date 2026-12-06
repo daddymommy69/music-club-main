@@ -36,7 +36,7 @@ export default async function InterceptedDropModal({
     : [[], null, false, false, {}];
 
   return (
-    <DropModalShell>
+    <DropModalShell title={drop.title ? `Drop ${drop.num} — ${drop.title}` : `Drop ${drop.num}`}>
       <DropDetail
         drop={drop}
         closable

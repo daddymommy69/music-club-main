@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import SiteHeader from "@/app/_components/SiteHeader";
 import AboutBody from "@/app/_components/AboutBody";
 import { getDefaultClub } from "@/lib/club";
@@ -8,6 +9,8 @@ import { siteCopy, renderAboutHtml } from "@/lib/copy";
 // freeze this at build time, same reasoning as /releases (see that
 // page's own comment on this export).
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "About" };
 
 /**
  * 2026-10-13 — founder's own copy, refined over several rounds (see

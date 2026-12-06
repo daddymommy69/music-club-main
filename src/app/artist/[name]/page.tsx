@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import SiteHeader from "@/app/_components/SiteHeader";
@@ -9,11 +10,28 @@ import { PlayQueue } from "@/app/_components/NowPlayingProvider";
 import { getDefaultClub } from "@/lib/club";
 import { getSessionMember } from "@/lib/memberSession";
 import { getOpenDrop } from "@/lib/room";
-import { getArtistPageData, getArtistFallbackData, type ArtistPageData } from "@/lib/artists";
+import { getArtistPageData, getArtistFallbackData, getArtistDisplayName, type ArtistPageData } from "@/lib/artists";
 import { normalizeArtistName } from "@/lib/normalize";
 import { userHref } from "@/lib/userHref";
 
 export const dynamic = "force-dynamic";
+
+/** Tab title: the artist's name as the site shows it (2026-12-06 QA
+ * sweep). Falls back to the Spotify name hint, then the URL itself. */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ name: string }>;
+  searchParams: Promise<{ name?: string }>;
+}): Promise<Metadata> {
+  const { name } = await params;
+  const { name: nameHint } = await searchParams;
+  const decoded = decodeURIComponent(name);
+  const club = await getDefaultClub();
+  const displayName = (await getArtistDisplayName(club, normalizeArtistName(decoded))) ?? nameHint ?? decoded;
+  return { title: displayName };
+}
 
 /**
  * An artist's page (2026-10-07 — see claude/next-build.md): purely

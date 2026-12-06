@@ -2171,6 +2171,51 @@ input {
   color: var(--accent);
 }
 
+/* Touch screens get bigger stars and bigger invisible tap areas
+   (2026-12-06 QA sweep: each star was an 8x14px target on a phone).
+   Desktop with a mouse keeps the compact size above. The column grows
+   from 78px to 96px to fit the larger stars; the rows already wrap
+   long titles. The 10px gap between the heart and the stars leaves
+   room for both enlarged hit areas without them overlapping. */
+@media (pointer: coarse) {
+  .track-row-controls {
+    gap: 10px;
+    width: 96px;
+  }
+
+  .song-rate-control,
+  .song-rate-control button {
+    font-size: 17px;
+  }
+
+  .song-rate-control {
+    height: 22px;
+  }
+
+  .song-rate-control button::after {
+    inset: -5px -3px -8px;
+  }
+
+  .like-btn {
+    height: 22px;
+    font-size: 14px;
+  }
+
+  .like-btn::after {
+    inset: -8px -10px -5px;
+  }
+
+  /* The drop's own 5-star rating under Share. */
+  .rate-control {
+    gap: 2px;
+  }
+
+  .rate-control button {
+    font-size: 20px;
+    padding: 8px 6px;
+  }
+}
+
 /* ---------- /account grids: liked songs, your tops ---------- */
 
 /* A square song-art tile — "Liked songs" on /account, and the Songs

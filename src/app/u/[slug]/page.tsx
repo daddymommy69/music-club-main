@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import SiteHeader from "@/app/_components/SiteHeader";
@@ -14,6 +16,16 @@ import { LISTENER_PICKS_ENABLED } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
+/** One profile load per request, shared by the tab title and the page. */
+const loadProfile = cache((slug: string) => getUserProfileData(slug));
+
+/** Tab title: the person's name (2026-12-06 QA sweep). */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const profile = await loadProfile(decodeURIComponent(slug));
+  return profile ? { title: profile.name } : {};
+}
+
 /**
  * A member's public profile page (/u/[slug], 2026-10-19 — founder's own
  * ask, started as "make contributing curators clickable" and grown into
@@ -27,7 +39,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function UserProfilePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const profile = await getUserProfileData(decodeURIComponent(slug));
+  const profile = await loadProfile(decodeURIComponent(slug));
   if (!profile) notFound();
 
   // Curator-only "Add" per song (2026-12-04), shown only while a drop is open.

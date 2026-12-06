@@ -1,10 +1,11 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { songs, drops, members, artistSpotifyCache, type Club } from "@/db/schema";
 import { normalizeArtistName, isUniqueViolation } from "./normalize";
 import { getSpotifyAccessToken, searchSpotifyArtist, getSpotifyArtistById } from "./spotify";
 import { getLikeCounts } from "./songLikes";
 import { getSongRatingSummaries, type SongRatingSummary } from "./songRatings";
+import { publicSongFilter } from "./publicSongs";
 
 export { artistHref } from "./artistLink";
 
@@ -84,7 +85,7 @@ export async function getArtistPageData(
     })
     .from(songs)
     .innerJoin(drops, eq(songs.dropId, drops.id))
-    .where(and(eq(drops.clubId, club.id), isNotNull(drops.publishedAt)));
+    .where(and(eq(drops.clubId, club.id), isNotNull(drops.publishedAt), publicSongFilter()));
 
   const matches = rows.filter((r) => normalizeArtistName(r.artist) === normalizedName);
   if (matches.length === 0) return null;
@@ -242,4 +243,27 @@ export async function getOrFetchArtistPhoto(
   }
 
   return photoUrl;
+}
+
+/**
+ * Just the artist's display name, for the browser tab title
+ * (2026-12-06 QA sweep). One small query instead of the whole artist
+ * page load. Null when no published song by this artist is on the site.
+ */
+export async function getArtistDisplayName(club: Club, normalizedName: string): Promise<string | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({ artist: songs.artist })
+    .from(songs)
+    .innerJoin(drops, eq(songs.dropId, drops.id))
+    .where(
+      and(
+        eq(drops.clubId, club.id),
+        isNotNull(drops.publishedAt),
+        publicSongFilter(),
+        sql`lower(trim(${songs.artist})) = ${normalizedName}`
+      )
+    )
+    .limit(1);
+  return row?.artist ?? null;
 }
