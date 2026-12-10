@@ -26,7 +26,9 @@ import { handleInboundSongText } from "@/lib/smsSubmit";
  */
 // The exact address set as the "A message comes in" webhook in Twilio.
 // Twilio signs every request with it, so it must match character for character.
-const WEBHOOK_URL = process.env.TWILIO_WEBHOOK_URL || `${SITE_URL}/api/sms/inbound`;
+// Both the bare and the www address are accepted (musicclub.fyi redirects to www).
+const BASE_URL = process.env.TWILIO_WEBHOOK_URL || `${SITE_URL}/api/sms/inbound`;
+const WEBHOOK_URLS = [...new Set([BASE_URL, BASE_URL.replace("://www.", "://"), BASE_URL.replace(/^https:\/\/(?!www\.)/, "https://www.")])];
 
 export async function POST(request: Request) {
   const formData = await request.formData();
@@ -38,7 +40,7 @@ export async function POST(request: Request) {
   const params: Record<string, string> = {};
   formData.forEach((v, k) => { params[k] = v.toString(); });
   const signature = request.headers.get("x-twilio-signature") ?? "";
-  if (!authToken || !twilio.validateRequest(authToken, signature, WEBHOOK_URL, params)) {
+  if (!authToken || !WEBHOOK_URLS.some((u) => twilio.validateRequest(authToken, signature, u, params))) {
     console.warn("[sms] rejected inbound request: bad or missing Twilio signature");
     return new NextResponse("Forbidden", { status: 403 });
   }
