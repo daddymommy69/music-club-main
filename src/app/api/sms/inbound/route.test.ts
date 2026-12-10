@@ -25,6 +25,16 @@ describe("/api/sms/inbound signature check", () => {
     const r = await POST(req({ From: "+15551234567", Body: "STOP" }, "bogus"));
     expect(r.status).toBe(403);
   });
+  it("accepts a signature made for the www address", async () => {
+    const params = { From: "+15551234567", Body: "STOP" };
+    const sig = twilio.getExpectedTwilioSignature("test-token", "https://www.club.example/api/sms/inbound", params);
+    expect((await POST(req(params, sig))).status).toBe(200);
+  });
+  it("rejects a signature made for some other site", async () => {
+    const params = { From: "+15551234567", Body: "STOP" };
+    const sig = twilio.getExpectedTwilioSignature("test-token", "https://evil.example/api/sms/inbound", params);
+    expect((await POST(req(params, sig))).status).toBe(403);
+  });
   it("accepts a real Twilio signature", async () => {
     const params = { From: "+15551234567", Body: "STOP" };
     const sig = twilio.getExpectedTwilioSignature("test-token", URL_, params);
