@@ -3545,3 +3545,50 @@ input {
   color: var(--mut);
   flex-shrink: 0;
 }
+
+/* Jacob's Top 100 card on /releases (2026-12-10 — see Top100Card.tsx). */
+.top100-section {
+  margin-top: 28px;
+}
+
+.top100-card {
+  display: block;
+  max-width: 460px;
+}
+
+.top100-covers {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.top100-covers img,
+.top100-covers .top100-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--fill);
+}
+
+.top100-card .info {
+  margin-top: 10px;
+}
+
+.top100-card .title {
+  font-size: 13px;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  margin-bottom: 3px;
+}
+
+.top100-card .meta {
+  font-size: 10.5px;
+  color: var(--mut);
+}
+
+.top100-card:hover .title {
+  color: var(--accent);
+}
