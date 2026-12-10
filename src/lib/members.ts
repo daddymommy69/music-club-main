@@ -1,5 +1,5 @@
 import { randomInt } from "crypto";
-import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { members, loginCodes, pendingCurators, pendingCuratorDropNums, type Club, type Member } from "@/db/schema";
 import { normalizePhone, normalizeEmail, isUniqueViolation, slugify } from "./normalize";
@@ -16,6 +16,14 @@ const CODE_TTL_MINUTES = 10;
  * protection a code had, which left a real brute-force window against
  * the 6-digit space, including for curator/admin logins. */
 const LOCK_AFTER_ATTEMPTS = 8;
+
+/** At most this many codes per member per window (2026-12-10 security
+ * pass). Without a cap, requesting a fresh code reset the lockout above
+ * and left every older code still valid, so a script could keep asking
+ * for codes and keep guessing against all of them at once. */
+const MAX_CODES_PER_WINDOW = 5;
+const CODE_WINDOW_MINUTES = 15;
+const LOG_CODES = process.env.NODE_ENV !== "production";
 
 /**
  * Unified account model (2026-10 decision — see claude/next-build.md).
@@ -393,26 +401,41 @@ export function maskEmail(email: string): string {
 }
 
 /** Generates a fresh 6-digit code, stores it, and best-effort emails it — never blocks login on a delivery failure. */
-export async function issueLoginCode(member: Member): Promise<void> {
+/** Returns false (and sends nothing) when this member already got
+ * MAX_CODES_PER_WINDOW codes in the last CODE_WINDOW_MINUTES — the
+ * caller answers 429 with TOO_MANY_CODES_MESSAGE. */
+export async function issueLoginCode(member: Member): Promise<boolean> {
   const db = getDb();
   if (!member.email) {
     throw new Error("Member has no email on file — email-code login needs one.");
+  }
+  const [recent] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(loginCodes)
+    .where(and(eq(loginCodes.memberId, member.id), gte(loginCodes.createdAt, new Date(Date.now() - CODE_WINDOW_MINUTES * 60 * 1000))));
+  if ((recent?.n ?? 0) >= MAX_CODES_PER_WINDOW) {
+    console.warn(`[login] code not sent for member ${member.id}: ${recent.n} codes in the last ${CODE_WINDOW_MINUTES} minutes`);
+    return false;
   }
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const expiresAt = new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000);
 
   await db.insert(loginCodes).values({ memberId: member.id, code, expiresAt });
 
-  // Always logged server-side so this is verifiable in local dev without
-  // Resend configured — never exposed to the client.
-  console.log(`[login] code for member ${member.id} (${member.email}): ${code}`);
+  // Logged in local dev only, so login works without Resend configured.
+  // Never in production: anyone who can read the logs could sign in as
+  // any member with a fresh code (2026-12-10 security pass).
+  if (LOG_CODES) console.log(`[login] code for member ${member.id} (${member.email}): ${code}`);
 
   try {
     await sendEmail(member.email, LOGIN_CODE_SUBJECT, loginCodeEmailHtml(code));
   } catch (err) {
-    console.error("Login code send failed (code is still valid, see server log above):", err);
+    console.error("Login code send failed (code is still valid):", err);
   }
+  return true;
 }
+
+export const TOO_MANY_CODES_MESSAGE = `Too many codes sent — wait ${CODE_WINDOW_MINUTES} minutes and try again.`;
 
 export type VerifyCodeResult =
   | { ok: true }
@@ -423,7 +446,7 @@ const VERIFY_FAILURE_MESSAGES: Record<Exclude<VerifyCodeResult, { ok: true }>["r
   "no-match": "That code isn't right — double-check the 6 digits.",
   "already-used": "That code was already used — send yourself a new one.",
   expired: "That code expired — send yourself a new one.",
-  locked: "Too many wrong tries on that code — send yourself a new one.",
+  locked: "Too many wrong tries — wait 10 minutes, then send yourself a new code.",
 };
 
 /** The client-facing message for a VerifyCodeResult's failure reason — shared so every verify route says the same thing for the same cause. */
@@ -454,19 +477,21 @@ export async function verifyLoginCode(memberId: number, code: string): Promise<V
   // before — the attempt counter is deliberately scoped to just the
   // newest row, since that's the one a brute-force script would
   // actually be hammering.
-  const [active] = await db
+  const live = await db
     .select()
     .from(loginCodes)
     .where(
       and(eq(loginCodes.memberId, memberId), isNull(loginCodes.consumedAt), gt(loginCodes.expiresAt, new Date()))
     )
-    .orderBy(desc(loginCodes.createdAt))
-    .limit(1);
+    .orderBy(desc(loginCodes.createdAt));
+  const active = live[0];
 
-  if (active && active.failedAttempts >= LOCK_AFTER_ATTEMPTS) {
-    console.warn(
-      `[login] verify blocked for member ${memberId}: code locked after ${active.failedAttempts} wrong attempts — send a new code to clear it`
-    );
+  // Wrong guesses are counted across ALL of this member's live codes
+  // (2026-12-10 security pass): asking for a new code no longer wipes the
+  // count, so the lock holds until the older codes expire (10 minutes).
+  const wrongSoFar = live.reduce((sum, c) => sum + c.failedAttempts, 0);
+  if (wrongSoFar >= LOCK_AFTER_ATTEMPTS) {
+    console.warn(`[login] verify blocked for member ${memberId}: ${wrongSoFar} wrong attempts on live codes`);
     return { ok: false, reason: "locked" };
   }
 
@@ -516,23 +541,23 @@ export async function verifyLoginCode(memberId: number, code: string): Promise<V
     const exact = candidates.find((c) => c.code === code);
     if (!exact) {
       console.warn(
-        `[login] verify failed for member ${memberId}: typed "${code}" doesn't match any recent code (most recent issued: "${candidates[0].code}")`
+        `[login] verify failed for member ${memberId}: typed code doesn't match any recent code`
       );
       return { ok: false, reason: "no-match" };
     }
     if (exact.consumedAt) {
       console.warn(
-        `[login] verify failed for member ${memberId}: code "${code}" was already used at ${exact.consumedAt.toISOString()}`
+        `[login] verify failed for member ${memberId}: code was already used at ${exact.consumedAt.toISOString()}`
       );
       return { ok: false, reason: "already-used" };
     }
     if (exact.expiresAt <= new Date()) {
       console.warn(
-        `[login] verify failed for member ${memberId}: code "${code}" expired at ${exact.expiresAt.toISOString()} (now ${new Date().toISOString()})`
+        `[login] verify failed for member ${memberId}: code expired at ${exact.expiresAt.toISOString()} (now ${new Date().toISOString()})`
       );
       return { ok: false, reason: "expired" };
     }
-    console.warn(`[login] verify failed for member ${memberId}: code "${code}" found valid but query still missed it — investigate`);
+    console.warn(`[login] verify failed for member ${memberId}: code found valid but query still missed it — investigate`);
     return { ok: false, reason: "no-match" };
   }
 

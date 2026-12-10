@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDefaultClub } from "@/lib/club";
-import { findMemberByEmail, findOrCreateMember, issueLoginCode, maskEmail } from "@/lib/members";
+import { findMemberByEmail, findOrCreateMember, issueLoginCode, maskEmail, TOO_MANY_CODES_MESSAGE } from "@/lib/members";
 import { setMemberSession } from "@/lib/memberSession";
 
 /**
@@ -33,7 +33,9 @@ export async function POST(request: Request) {
   const existing = await findMemberByEmail(club, email);
 
   if (existing) {
-    await issueLoginCode(existing);
+    if (!(await issueLoginCode(existing))) {
+      return NextResponse.json({ error: TOO_MANY_CODES_MESSAGE }, { status: 429 });
+    }
     return NextResponse.json({
       mode: "code" as const,
       memberId: existing.id,
