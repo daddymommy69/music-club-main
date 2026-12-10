@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import twilio from "twilio";
+import { SITE_URL } from "@/lib/site";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { members } from "@/db/schema";
@@ -22,8 +24,24 @@ import { handleInboundSongText } from "@/lib/smsSubmit";
  * Set this URL as the "A message comes in" webhook on your Twilio
  * number: https://yoursite/api/sms/inbound
  */
+// The exact address set as the "A message comes in" webhook in Twilio.
+// Twilio signs every request with it, so it must match character for character.
+const WEBHOOK_URL = process.env.TWILIO_WEBHOOK_URL || `${SITE_URL}/api/sms/inbound`;
+
 export async function POST(request: Request) {
   const formData = await request.formData();
+
+  // Only Twilio can make this signature (2026-12-10 security pass). Without
+  // it, anyone could post a fake text and opt any number in or out, or submit
+  // songs as a member.
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  const params: Record<string, string> = {};
+  formData.forEach((v, k) => { params[k] = v.toString(); });
+  const signature = request.headers.get("x-twilio-signature") ?? "";
+  if (!authToken || !twilio.validateRequest(authToken, signature, WEBHOOK_URL, params)) {
+    console.warn("[sms] rejected inbound request: bad or missing Twilio signature");
+    return new NextResponse("Forbidden", { status: 403 });
+  }
   const from = formData.get("From")?.toString();
   const rawBody = formData.get("Body")?.toString() ?? "";
   const bodyUpper = rawBody.trim().toUpperCase();
