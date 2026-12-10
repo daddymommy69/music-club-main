@@ -3,6 +3,7 @@ import Link from "next/link";
 import SiteHeader from "@/app/_components/SiteHeader";
 import SignupPopup from "@/app/_components/SignupPopup";
 import DropTile from "@/app/_components/DropTile";
+import Top100Card from "@/app/_components/Top100Card";
 import InfoTip from "@/app/_components/InfoTip";
 import SpotifyConnectBanner from "@/app/_components/SpotifyConnectBanner";
 import { NavArrowIcon } from "@/app/_components/icons/ArrowIcons";
@@ -236,6 +237,9 @@ export async function ReleasesPageContent() {
             ))}
           </div>
         )}
+
+        {/* Jacob's year-end Top 100 (2026-12-10 — founder's own ask). */}
+        <Top100Card />
 
         {/* Moved below every drop (2026-10-21 — founder's own ask: "i
             tihnk i want to bring the next release information with the
