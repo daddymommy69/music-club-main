@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDefaultClub } from "@/lib/club";
-import { findMemberByEmail, issueLoginCode, maskEmail, isFounderEmail, ensureFounderAccess } from "@/lib/members";
+import { findMemberByEmail, issueLoginCode, maskEmail, TOO_MANY_CODES_MESSAGE, isFounderEmail, ensureFounderAccess } from "@/lib/members";
 
 const NOT_A_CURATOR_MESSAGE =
   "This email isn't set up as a curator yet — ask an admin, or sign up as a member at /signup first if you haven't.";
@@ -41,7 +41,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: NOT_A_CURATOR_MESSAGE }, { status: 400 });
   }
 
-  await issueLoginCode(member);
+  if (!(await issueLoginCode(member))) {
+    return NextResponse.json({ error: TOO_MANY_CODES_MESSAGE }, { status: 429 });
+  }
 
   return NextResponse.json({
     memberId: member.id,

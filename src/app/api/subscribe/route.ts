@@ -186,7 +186,8 @@ export async function POST(request: Request) {
       if (isUniqueViolation(err)) {
         const dupe = await findMemberByPhone(club.id, phoneKey);
         if (dupe) {
-          await setMemberSession(dupe.id);
+          // No session here (2026-12-10 security pass): like the duplicate
+          // branches above, a bare phone number isn't proof of identity.
           return NextResponse.json({
             ok: true,
             id: dupe.id,
