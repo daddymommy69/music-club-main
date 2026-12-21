@@ -8,6 +8,7 @@ import { getOpenDrop } from "@/lib/room";
 import { shipDrop } from "@/lib/shipDrop";
 import { computeAutoShipDate } from "@/lib/cycle";
 import { sweepExpiredDateAssignments } from "@/lib/curatorAssignments";
+import { swapCronTick } from "@/lib/swap";
 
 /**
  * Runs on Vercel's daily Cron schedule (see vercel.json). Replaces the
@@ -112,5 +113,16 @@ export async function GET(request: Request) {
     sweepError = err instanceof Error ? err.message : String(err);
   }
 
-  return NextResponse.json({ ok: true, opened, openError, shipped, shipError, sweepError });
+  // Song swap (2026-12-21, src/lib/swap.ts): lines up the next round,
+  // builds the playlist when voting opens, sends the round messages.
+  let swap: Record<string, unknown> | null = null;
+  let swapError: string | null = null;
+  try {
+    swap = await swapCronTick(club);
+  } catch (err) {
+    console.error("[cron/drops] song swap step failed:", err);
+    swapError = err instanceof Error ? err.message : String(err);
+  }
+
+  return NextResponse.json({ ok: true, opened, openError, shipped, shipError, sweepError, swap, swapError });
 }
