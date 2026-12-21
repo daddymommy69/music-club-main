@@ -959,3 +959,136 @@ export type NewArtworkTrimCacheRow = typeof artworkTrimCache.$inferInsert;
 
 /** Public-safe song shape — never includes submittedBy. */
 export type PublicSong = Omit<Song, "submittedBy">;
+
+/* ---------- Song swap (2026-12-21) ----------
+ * A prompt-and-playlist game beside the drops: each round has one
+ * prompt, every player adds one song, the songs become a playlist,
+ * everyone picks up to 3 favorites (never their own), then a reveal
+ * shows who added what, the points and the comments. All of it lives
+ * in src/lib/swap.ts; the phase of a round is worked out from its
+ * three dates, never stored. Anonymity rule, same spirit as
+ * songs.submittedBy: swap_entries.member_id must not reach a public
+ * payload until the round's results are out (closesAt has passed). */
+
+/** The prompt bank Jacob rates in Admin → Song swap. Only "love"
+ * prompts are drawn for new rounds. */
+export const swapPromptStatusEnum = pgEnum("swap_prompt_status", ["love", "maybe", "pass"]);
+
+export const swapPrompts = pgTable(
+  "swap_prompts",
+  {
+    id: serial("id").primaryKey(),
+    clubId: integer("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    kind: varchar("kind", { length: 20 }),
+    status: swapPromptStatusEnum("status").notNull().default("love"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique().on(table.clubId, table.text)]
+);
+
+export const swapRounds = pgTable(
+  "swap_rounds",
+  {
+    id: serial("id").primaryKey(),
+    clubId: integer("club_id")
+      .notNull()
+      .references(() => clubs.id, { onDelete: "cascade" }),
+    /** Round number shown to players. Test rounds get their own
+     * numbering (negative: -1, -2…) so the real ones start at 1. */
+    num: integer("num").notNull(),
+    prompt: text("prompt").notNull(),
+    isTest: boolean("is_test").notNull().default(false),
+    /** Submissions open → voting opens → results (the reveal). */
+    opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
+    votingAt: timestamp("voting_at", { withTimezone: true }).notNull(),
+    closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+    spotifyUrl: text("spotify_url"),
+    playlistBuiltAt: timestamp("playlist_built_at", { withTimezone: true }),
+    openNotifiedAt: timestamp("open_notified_at", { withTimezone: true }),
+    votingNotifiedAt: timestamp("voting_notified_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique().on(table.clubId, table.num)]
+);
+
+export const swapEntries = pgTable(
+  "swap_entries",
+  {
+    id: serial("id").primaryKey(),
+    roundId: integer("round_id")
+      .notNull()
+      .references(() => swapRounds.id, { onDelete: "cascade" }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    artist: text("artist").notNull(),
+    /** What the player pasted or picked (Spotify, Apple Music, YouTube…). */
+    link: text("link"),
+    spotifyUri: text("spotify_uri"),
+    artworkUrl: text("artwork_url"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique().on(table.roundId, table.memberId)]
+);
+
+/** One row = one point. Up to 3 per voter per round (checked in
+ * src/lib/swap.ts), never on their own entry. */
+export const swapVotes = pgTable(
+  "swap_votes",
+  {
+    id: serial("id").primaryKey(),
+    roundId: integer("round_id")
+      .notNull()
+      .references(() => swapRounds.id, { onDelete: "cascade" }),
+    entryId: integer("entry_id")
+      .notNull()
+      .references(() => swapEntries.id, { onDelete: "cascade" }),
+    voterId: integer("voter_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique().on(table.entryId, table.voterId)]
+);
+
+/** Written while voting, shown with names at the reveal. One per
+ * member per song (editing replaces it). */
+export const swapComments = pgTable(
+  "swap_comments",
+  {
+    id: serial("id").primaryKey(),
+    roundId: integer("round_id")
+      .notNull()
+      .references(() => swapRounds.id, { onDelete: "cascade" }),
+    entryId: integer("entry_id")
+      .notNull()
+      .references(() => swapEntries.id, { onDelete: "cascade" }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [unique().on(table.entryId, table.memberId)]
+);
+
+/** Players Jacob removed from song swap. They keep their club account;
+ * they just can't add songs, vote or comment. */
+export const swapBlocked = pgTable("swap_blocked", {
+  memberId: integer("member_id")
+    .primaryKey()
+    .references(() => members.id, { onDelete: "cascade" }),
+  clubId: integer("club_id")
+    .notNull()
+    .references(() => clubs.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type SwapPrompt = typeof swapPrompts.$inferSelect;
+export type SwapRound = typeof swapRounds.$inferSelect;
+export type SwapEntry = typeof swapEntries.$inferSelect;

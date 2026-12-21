@@ -13,6 +13,8 @@ import { getSessionMember } from "@/lib/memberSession";
 import { getDefaultClub } from "@/lib/club";
 import { getOpenDrop } from "@/lib/room";
 import { LISTENER_PICKS_ENABLED } from "@/lib/features";
+import { getMemberBySlug } from "@/lib/members";
+import { getSwapProfile } from "@/lib/swap";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,10 @@ export default async function UserProfilePage({ params }: { params: Promise<{ sl
 
   // Curator-only "Add" per song (2026-12-04), shown only while a drop is open.
   const viewer = await getSessionMember();
+  // Song swap stats (2026-12-21, Jacob's pick: no points leaderboard,
+  // just each player's own record here).
+  const swapMember = await getMemberBySlug(decodeURIComponent(slug));
+  const swap = swapMember ? await getSwapProfile(swapMember.id).catch(() => null) : null;
   const canAddToDrop = !!viewer?.isCurator && !!(await getOpenDrop(await getDefaultClub()));
 
   return (
@@ -135,6 +141,50 @@ export default async function UserProfilePage({ params }: { params: Promise<{ sl
           </>
         )}
 
+        {swap && swap.roundsPlayed > 0 && (
+          <>
+            <div className="label" style={{ marginBottom: 6 }}>
+              Song swap
+            </div>
+            <p className="mut" style={{ fontSize: 12, marginBottom: 12 }}>
+              {swap.roundsPlayed} round{swap.roundsPlayed === 1 ? "" : "s"} played · {swap.wins} win
+              {swap.wins === 1 ? "" : "s"}
+            </p>
+            <PlayQueue
+              songs={swap.songs.map((s) => ({
+                songId: null,
+                spotifyUri: s.spotifyUri,
+                artworkUrl: s.artworkUrl,
+                title: s.title,
+                artist: s.artist,
+              }))}
+            >
+              <div className="roster-list" style={{ marginBottom: 32 }}>
+                {swap.songs.map((s) => (
+                  <div className="roster-row" key={s.roundNum} style={{ alignItems: "center", gap: 10 }}>
+                    <PlayableArt
+                      spotifyUri={s.spotifyUri}
+                      artworkUrl={s.artworkUrl}
+                      title={s.title}
+                      artist={s.artist}
+                      songId={null}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <span className="roster-name">{s.title}</span>
+                      <div className="mut" style={{ fontSize: 10.5 }}>
+                        {s.artist} · <Link href={`/swap/${s.roundNum}`}>{s.prompt}</Link>
+                      </div>
+                    </div>
+                    <span className="roster-meta" style={{ flexShrink: 0, whiteSpace: "nowrap" }}>
+                      {s.rank === 1 ? "won" : `#${s.rank}`} of {s.of} · {s.points} pt{s.points === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </PlayQueue>
+          </>
+        )}
+
         {profile.blurbs.length > 0 && (
           <>
             <div className="label" style={{ marginBottom: 12 }}>
@@ -173,7 +223,7 @@ export default async function UserProfilePage({ params }: { params: Promise<{ sl
           </>
         )}
 
-        {profile.songs.length === 0 && profile.blurbs.length === 0 && (
+        {profile.songs.length === 0 && profile.blurbs.length === 0 && !swap?.roundsPlayed && (
           <p className="empty-state">Nothing here yet.</p>
         )}
       </main>

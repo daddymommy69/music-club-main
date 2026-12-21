@@ -70,6 +70,12 @@ export default async function AdminToolsPage() {
       </div>
 
       <div style={{ marginTop: 24 }}>
+        <Link href="/admin/swap" className="link-btn">
+          Song swap: prompts, rounds, players <NavArrowIcon />
+        </Link>
+      </div>
+
+      <div style={{ marginTop: 12 }}>
         <Link href="/admin/copy" className="link-btn">
           Edit site copy <NavArrowIcon />
         </Link>

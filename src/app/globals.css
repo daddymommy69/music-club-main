@@ -3592,3 +3592,53 @@ input {
 .top100-card:hover .title {
   color: var(--accent);
 }
+
+/* ---------- Song swap (2026-12-21, src/app/swap) ---------- */
+.swap-title { font-family: var(--font-display); font-size: 22px; letter-spacing: -0.02em; margin-bottom: 6px; }
+.swap-intro { font-size: 12.5px; line-height: 1.6; margin-bottom: 24px; max-width: 520px; }
+.swap-join { margin-bottom: 28px; padding: 16px; border: 1px solid var(--ln); border-radius: 8px; }
+.swap-round { margin-bottom: 8px; }
+.swap-prompt { font-family: var(--font-display); font-size: 20px; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 8px; color: var(--accent); }
+.swap-when { font-size: 12px; line-height: 1.6; margin-bottom: 16px; }
+.swap-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.swap-row-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.swap-mine { padding: 12px; border-radius: 8px; background: var(--fill); margin-bottom: 14px; }
+.swap-actions { display: flex; gap: 12px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.swap-inline { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.swap-inline input:not([type="checkbox"]) { flex: 1 1 180px; min-width: 0; min-height: 40px; padding: 0 12px; border: 1px solid var(--ln); border-radius: 5px; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
+.swap-hits { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; }
+.swap-hit { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.swap-hit:hover, .swap-hit:focus-visible { background: var(--acc-soft); }
+.swap-hit-add { font-size: 11px; color: var(--accent); }
+.swap-link { margin-top: 18px; }
+.swap-votes-left { font-size: 12px; color: var(--accent); margin-bottom: 8px; }
+.swap-list { display: flex; flex-direction: column; gap: 6px; }
+.swap-item { padding: 10px 8px; border-radius: 8px; }
+.swap-item:hover { background: var(--fill); }
+.swap-winner { background: var(--acc-soft); }
+.swap-winner:hover { background: var(--acc-soft); }
+.swap-links { display: flex; gap: 10px; font-size: 11px; margin-top: 3px; flex-wrap: wrap; }
+.swap-links a { color: var(--mut); }
+.swap-links a:hover { color: var(--accent); }
+.swap-vote { flex-shrink: 0; min-height: 40px; padding: 0 14px; border: 1px solid var(--ln); border-radius: 999px; background: transparent; color: var(--fg); font: inherit; font-size: 12px; cursor: pointer; }
+.swap-vote.on { background: var(--acc-soft); border-color: transparent; color: var(--accent); }
+.swap-vote:disabled { opacity: 0.45; cursor: default; }
+.swap-yours { flex-shrink: 0; font-size: 11px; color: var(--mut); }
+.swap-comment { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 0 56px; }
+.swap-comment textarea { width: 100%; min-height: 36px; padding: 8px 10px; border: 1px solid var(--ln); border-radius: 5px; background: transparent; color: var(--fg); font: inherit; font-size: 16px; resize: vertical; }
+.swap-rank { width: 22px; flex-shrink: 0; font-family: var(--font-display); font-size: 14px; color: var(--accent); text-align: right; }
+.swap-points { flex-shrink: 0; font-size: 12px; white-space: nowrap; }
+.swap-comments { list-style: none; margin: 8px 0 0 90px; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.5; }
+.swap-comment-name { font-weight: 600; margin-right: 4px; }
+@media (max-width: 520px) {
+  .swap-comment { margin-left: 0; }
+  .swap-comments { margin-left: 0; }
+}
+.swap-admin { display: flex; flex-direction: column; gap: 18px; }
+.swap-admin-card { padding: 16px; border: 1px solid var(--ln); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+.swap-admin-round { padding: 12px 0; border-top: 1px solid var(--ln); }
+.swap-admin-round:first-of-type { border-top: 0; }
+.swap-dates { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 8px; font-size: 12px; }
+.swap-dates label { display: flex; flex-direction: column; gap: 3px; color: var(--mut); }
+.swap-dates input, .swap-admin input[type="datetime-local"] { min-height: 40px; padding: 0 10px; border: 1px solid var(--ln); border-radius: 5px; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
+.swap-admin-paste { width: 100%; padding: 10px; border: 1px solid var(--ln); border-radius: 5px; background: transparent; color: var(--fg); font: inherit; font-size: 16px; resize: vertical; }

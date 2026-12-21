@@ -15,3 +15,11 @@ export const LISTENER_PICKS_ENABLED = false;
 
 export const LISTENER_PICKS_OFF_MESSAGE =
   "Song picks are curator-only right now — there's nothing to submit here.";
+
+/**
+ * Song swap (2026-12-21): hidden from visitors until Jacob says go.
+ * While false, the "Song swap" tab only shows for admins, /swap still
+ * opens for anyone with the link (the invite link), and no round
+ * texts/emails go out. Flip to true to launch.
+ */
+export const SONG_SWAP_PUBLIC = false;

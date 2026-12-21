@@ -5,6 +5,7 @@ import { getDefaultClub } from "@/lib/club";
 import { getOpenDrop } from "@/lib/room";
 import NavLinks, { type NavItem } from "./NavLinks";
 import HeaderSearch from "./HeaderSearch";
+import { SONG_SWAP_PUBLIC } from "@/lib/features";
 
 // "/" is the real home now (2026-10-18, see src/app/page.tsx — it
 // renders ReleasesPageContent directly rather than redirecting), so the
@@ -56,6 +57,14 @@ export default async function SiteHeader({ initialQuery = "" }: { initialQuery?:
   // Same shortened-label follow-up as "Curator" above.
   if (member?.isAdmin) {
     items = [...items, { href: "/admin", label: "Admin" }];
+  }
+  // Song swap (2026-12-21): its own tab right after Browse (Jacob's
+  // pick). Admins only until SONG_SWAP_PUBLIC launches it; /swap itself
+  // opens for anyone with the link either way. Added last so the
+  // curator/admin lines above (which rebuild the list) can't drop it.
+  if (SONG_SWAP_PUBLIC || member?.isAdmin) {
+    const at = items.findIndex((i) => i.href === "/browse") + 1;
+    items = [...items.slice(0, at), { href: "/swap", label: "Song swap" }, ...items.slice(at)];
   }
 
   return (
